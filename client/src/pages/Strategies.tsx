@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalLink, Home, Share2, Link2, Eye, Copy, Globe, Lock, Users, Code2 } from 'lucide-react';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 import { LanguageFilter, useLanguageFilter, LanguageFilterValue } from '@/components/LanguageFilter';
+import { SortSelector, useSortPreference, SortOption } from '@/components/SortSelector';
 
 export default function Strategies() {
   // SEO: Set canonical URL and page meta
@@ -28,6 +29,7 @@ export default function Strategies() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [shareDialogStrategy, setShareDialogStrategy] = useState<{id: number, name: string, isPublic: number, shareId?: string | null} | null>(null);
   const [languageFilter, setLanguageFilter] = useLanguageFilter('all');
+  const [sortBy, setSortBy] = useSortPreference('recent');
 
   const { data: strategies, isLoading, refetch } = trpc.strategy.list.useQuery(undefined, {
     enabled: !!user,
@@ -256,17 +258,23 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
       </header>
 
       <div className="container py-6">
-        {/* Language Filter */}
-        <div className="flex items-center justify-between mb-6">
-          <LanguageFilter
-            value={languageFilter}
-            onChange={setLanguageFilter}
-            showCounts={strategies ? {
-              all: strategies.length,
-              pine: strategies.filter(s => !s.scriptType || s.scriptType === 'pine').length,
-              ninjascript: strategies.filter(s => s.scriptType === 'ninjascript').length,
-            } : undefined}
-          />
+        {/* Filter and Sort Controls */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+            <LanguageFilter
+              value={languageFilter}
+              onChange={setLanguageFilter}
+              showCounts={strategies ? {
+                all: strategies.length,
+                pine: strategies.filter(s => !s.scriptType || s.scriptType === 'pine').length,
+                ninjascript: strategies.filter(s => s.scriptType === 'ninjascript').length,
+              } : undefined}
+            />
+            <SortSelector
+              value={sortBy}
+              onChange={setSortBy}
+            />
+          </div>
           <p className="text-sm text-muted-foreground">
             {strategies ? (
               languageFilter === 'all' 
@@ -291,6 +299,18 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
                 if (languageFilter === 'all') return true;
                 if (languageFilter === 'pine') return !s.scriptType || s.scriptType === 'pine';
                 return s.scriptType === languageFilter;
+              })
+              .sort((a, b) => {
+                switch (sortBy) {
+                  case 'recent':
+                    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+                  case 'popular':
+                    return (b.viewCount || 0) - (a.viewCount || 0);
+                  case 'name':
+                    return a.name.localeCompare(b.name);
+                  default:
+                    return 0;
+                }
               })
               .map((strategy) => (
               <Card key={strategy.id} className="hover:border-primary/50 transition-colors">

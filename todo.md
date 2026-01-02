@@ -391,3 +391,9 @@
 - [x] Add language filter to History page
 - [x] Show script type icon (Pine Script / NinjaScript) on strategy cards
 - [x] Show counts for each language type
+
+## Sorting Functionality
+- [x] Add sorting options to Strategies page (Most Recent / Most Popular)
+- [x] Create SortSelector component
+- [x] Implement sorting logic in Strategies page
+- [x] Persist sort preference in localStorage
