@@ -13,26 +13,26 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ChevronLeft, ChevronRight, Search, ArrowUpDown } from 'lucide-react';
 
 interface Trade {
-  id: number;
+  id: number | string;
   entryTime: number;
-  exitTime: number;
-  direction: 'long' | 'short';
+  exitTime?: number;
+  side: 'long' | 'short';
   entryPrice: number;
-  exitPrice: number;
+  exitPrice?: number;
   quantity: number;
-  pnl: number;
-  pnlPercent: number;
+  pnl?: number;
+  pnlPercent?: number;
   commission: number;
   slippage: number;
-  holdingPeriod: number;
-  exitReason: string;
+  status: 'open' | 'closed';
+  exitReason?: string;
 }
 
 interface TradeTableProps {
   trades: Trade[];
 }
 
-type SortField = 'entryTime' | 'pnl' | 'pnlPercent' | 'holdingPeriod';
+type SortField = 'entryTime' | 'pnl' | 'pnlPercent';
 type SortDirection = 'asc' | 'desc';
 
 export default function TradeTable({ trades }: TradeTableProps) {
@@ -41,32 +41,32 @@ export default function TradeTable({ trades }: TradeTableProps) {
   const [search, setSearch] = useState('');
   const [sortField, setSortField] = useState<SortField>('entryTime');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
-  const [filterDirection, setFilterDirection] = useState<'all' | 'long' | 'short'>('all');
+  const [filterSide, setFilterSide] = useState<'all' | 'long' | 'short'>('all');
   const [filterResult, setFilterResult] = useState<'all' | 'win' | 'loss'>('all');
 
   const filteredAndSortedTrades = useMemo(() => {
     let result = [...trades];
 
-    // Filter by direction
-    if (filterDirection !== 'all') {
-      result = result.filter(t => t.direction === filterDirection);
+    // Filter by side
+    if (filterSide !== 'all') {
+      result = result.filter(t => t.side === filterSide);
     }
 
     // Filter by result
     if (filterResult !== 'all') {
-      result = result.filter(t => filterResult === 'win' ? t.pnl > 0 : t.pnl < 0);
+      result = result.filter(t => filterResult === 'win' ? (t.pnl || 0) > 0 : (t.pnl || 0) < 0);
     }
 
     // Sort
     result.sort((a, b) => {
-      const aVal = a[sortField];
-      const bVal = b[sortField];
+      const aVal = a[sortField] ?? 0;
+      const bVal = b[sortField] ?? 0;
       const direction = sortDirection === 'asc' ? 1 : -1;
       return aVal > bVal ? direction : -direction;
     });
 
     return result;
-  }, [trades, filterDirection, filterResult, sortField, sortDirection]);
+  }, [trades, filterSide, filterResult, sortField, sortDirection]);
 
   const paginatedTrades = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -107,7 +107,7 @@ export default function TradeTable({ trades }: TradeTableProps) {
     <div className="space-y-4">
       {/* Filters */}
       <div className="flex flex-wrap gap-4 items-center">
-        <Select value={filterDirection} onValueChange={(v: 'all' | 'long' | 'short') => setFilterDirection(v)}>
+        <Select value={filterSide} onValueChange={(v: 'all' | 'long' | 'short') => setFilterSide(v)}>
           <SelectTrigger className="w-[120px]">
             <SelectValue placeholder="Direction" />
           </SelectTrigger>
@@ -172,15 +172,7 @@ export default function TradeTable({ trades }: TradeTableProps) {
                   <ArrowUpDown className="w-3 h-3" />
                 </div>
               </TableHead>
-              <TableHead 
-                className="text-right cursor-pointer hover:bg-muted"
-                onClick={() => handleSort('holdingPeriod')}
-              >
-                <div className="flex items-center justify-end gap-1">
-                  Duration
-                  <ArrowUpDown className="w-3 h-3" />
-                </div>
-              </TableHead>
+                <TableHead className="text-right">Status</TableHead>
               <TableHead>Exit Reason</TableHead>
             </TableRow>
           </TableHeader>
@@ -191,33 +183,37 @@ export default function TradeTable({ trades }: TradeTableProps) {
                   {(page - 1) * pageSize + index + 1}
                 </TableCell>
                 <TableCell className="text-sm">{formatDate(trade.entryTime)}</TableCell>
-                <TableCell className="text-sm">{formatDate(trade.exitTime)}</TableCell>
+                <TableCell className="text-sm">{trade.exitTime ? formatDate(trade.exitTime) : '-'}</TableCell>
                 <TableCell>
                   <span className={`px-2 py-1 rounded text-xs font-medium ${
-                    trade.direction === 'long' 
+                    trade.side === 'long' 
                       ? 'bg-green-500/20 text-green-500' 
                       : 'bg-red-500/20 text-red-500'
                   }`}>
-                    {(trade.direction || 'unknown').toUpperCase()}
+                    {(trade.side || 'unknown').toUpperCase()}
                   </span>
                 </TableCell>
                 <TableCell className="text-right font-mono">{trade.entryPrice.toFixed(2)}</TableCell>
-                <TableCell className="text-right font-mono">{trade.exitPrice.toFixed(2)}</TableCell>
+                <TableCell className="text-right font-mono">{trade.exitPrice?.toFixed(2) || '-'}</TableCell>
                 <TableCell className="text-right font-mono">{trade.quantity}</TableCell>
                 <TableCell className={`text-right font-mono font-medium ${
-                  trade.pnl >= 0 ? 'text-green-500' : 'text-red-500'
+                  (trade.pnl || 0) >= 0 ? 'text-green-500' : 'text-red-500'
                 }`}>
-                  {formatCurrency(trade.pnl)}
+                  {formatCurrency(trade.pnl || 0)}
                 </TableCell>
                 <TableCell className={`text-right font-mono ${
-                  trade.pnlPercent >= 0 ? 'text-green-500' : 'text-red-500'
+                  (trade.pnlPercent || 0) >= 0 ? 'text-green-500' : 'text-red-500'
                 }`}>
-                  {trade.pnlPercent.toFixed(2)}%
+                  {(trade.pnlPercent || 0).toFixed(2)}%
                 </TableCell>
-                <TableCell className="text-right font-mono text-muted-foreground">
-                  {formatDuration(trade.holdingPeriod)}
+                <TableCell className="text-right">
+                  <span className={`px-2 py-1 rounded text-xs font-medium ${
+                    trade.status === 'closed' ? 'bg-muted text-muted-foreground' : 'bg-yellow-500/20 text-yellow-500'
+                  }`}>
+                    {trade.status.toUpperCase()}
+                  </span>
                 </TableCell>
-                <TableCell className="text-sm text-muted-foreground">{trade.exitReason}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">{trade.exitReason || '-'}</TableCell>
               </TableRow>
             ))}
           </TableBody>

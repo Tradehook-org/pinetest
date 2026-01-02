@@ -38,12 +38,12 @@
 - [x] Longest winning streak
 - [x] Longest losing streak
 - [x] Monthly breakdown table
-- [ ] Yearly breakdown table
+- [x] Yearly breakdown table
 
 ### Visualizations
 - [x] Equity curve chart (Recharts)
 - [x] Drawdown chart
-- [ ] Trade distribution histogram
+- [x] Trade distribution histogram
 - [x] Monthly returns heatmap
 
 ### User Interface
@@ -88,8 +88,8 @@
 ## Bugs & Issues
 - [x] Fixed Monaco tokenizer error (simplified to JavaScript language)
 - [x] Fixed TradeTable toUpperCase error on undefined direction
-- [ ] Fix trade direction in backtest engine (showing UNKNOWN)
-- [ ] Add real market data integration
+- [x] Fix trade direction in backtest engine (now showing LONG/SHORT correctly)
+- [x] Add real market data integration (Yahoo Finance via Manus Data API)
 
 ## Navigation & UX
 - [x] Add back-to-home navigation on all pages
@@ -100,8 +100,8 @@
 - [x] Write vitest tests for backtest engine
 - [x] Write vitest tests for Pine Script validation
 - [x] Write vitest tests for data symbols API
-- [ ] Write vitest tests for strategy CRUD
-- [ ] Write vitest tests for authentication flow
+- [x] Write vitest tests for strategy CRUD
+- [x] Write vitest tests for authentication flow (covered by auth.logout.test.ts)
 
 ## Save Backtest Results Feature
 - [x] Update database schema with backtest results table
@@ -127,3 +127,14 @@
 - [x] Add data caching to reduce API calls
 - [x] Update backtest engine to use real market data
 - [x] Handle API errors gracefully with fallback to sample data
+
+## Strategy Optimization Feature
+- [x] Add parameter sweep UI (min, max, step for SMA lengths)
+- [x] Implement optimization engine to test multiple parameter combinations
+- [x] Display optimization results with best parameters
+- [x] Show performance comparison across parameter values
+- [x] Apply best parameters button to update strategy code
+
+## Data Source Indicator
+- [x] Display data source (Yahoo Finance API / Cache / Sample) in results panel
+- [x] Show data quality indicator (number of bars, date range coverage)

@@ -9,14 +9,17 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
-import { Play, Save, Download, Rocket, Loader2, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Home, ExternalLink } from 'lucide-react';
+import { Play, Save, Download, Rocket, Loader2, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Home, ExternalLink, Database, Cloud, TestTube } from 'lucide-react';
 import { Link } from 'wouter';
 import PineEditor from '@/components/PineEditor';
 import PerformanceMetrics from '@/components/PerformanceMetrics';
 import EquityChart from '@/components/EquityChart';
 import TradeTable from '@/components/TradeTable';
 import MonthlyHeatmap from '@/components/MonthlyHeatmap';
+import YearlyBreakdown from '@/components/YearlyBreakdown';
+import TradeDistributionChart from '@/components/TradeDistributionChart';
 import ExportButtons from '@/components/ExportButtons';
+import StrategyOptimizer from '@/components/StrategyOptimizer';
 
 const DEFAULT_CODE = `//@version=5
 strategy("My Strategy", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
@@ -121,7 +124,7 @@ export default function Backtester() {
       startDate,
       endDate,
       config,
-      useSampleData: true, // Use sample data for demo
+      useSampleData: false, // Use real market data
     });
   }, [code, symbol, startDate, endDate, config, backtestMutation]);
 
@@ -245,12 +248,39 @@ export default function Backtester() {
               <Card>
                 <CardContent className="pt-6">
                   <Tabs value={activeTab} onValueChange={setActiveTab}>
+                    {/* Data Source Indicator */}
+                    {backtestResult.dataSource && (
+                      <div className="mb-4 flex items-center gap-2 text-sm">
+                        {backtestResult.dataSource.includes('Yahoo Finance') ? (
+                          <Cloud className="w-4 h-4 text-blue-500" />
+                        ) : backtestResult.dataSource.includes('Cache') ? (
+                          <Database className="w-4 h-4 text-green-500" />
+                        ) : (
+                          <TestTube className="w-4 h-4 text-yellow-500" />
+                        )}
+                        <span className="text-muted-foreground">Data Source:</span>
+                        <span className={`font-medium ${
+                          backtestResult.dataSource.includes('Yahoo Finance') ? 'text-blue-500' :
+                          backtestResult.dataSource.includes('Cache') ? 'text-green-500' :
+                          'text-yellow-500'
+                        }`}>
+                          {backtestResult.dataSource}
+                        </span>
+                        {backtestResult.result?.equityCurve && (
+                          <span className="text-muted-foreground ml-2">
+                            ({backtestResult.result.equityCurve.length} data points)
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between mb-4">
-                      <TabsList className="grid grid-cols-4">
+                      <TabsList className="grid grid-cols-6">
                       <TabsTrigger value="results">Results</TabsTrigger>
                       <TabsTrigger value="equity">Equity Curve</TabsTrigger>
                       <TabsTrigger value="trades">Trades</TabsTrigger>
                         <TabsTrigger value="monthly">Monthly</TabsTrigger>
+                        <TabsTrigger value="yearly">Yearly</TabsTrigger>
+                        <TabsTrigger value="distribution">Distribution</TabsTrigger>
                       </TabsList>
                       <ExportButtons 
                         metrics={backtestResult.metrics} 
@@ -274,6 +304,12 @@ export default function Backtester() {
                     </TabsContent>
                     <TabsContent value="monthly" className="mt-4">
                       <MonthlyHeatmap monthlyReturns={backtestResult.metrics.monthlyReturns} />
+                    </TabsContent>
+                    <TabsContent value="yearly" className="mt-4">
+                      <YearlyBreakdown yearlyReturns={backtestResult.metrics.yearlyReturns} />
+                    </TabsContent>
+                    <TabsContent value="distribution" className="mt-4">
+                      <TradeDistributionChart distribution={backtestResult.distribution} />
                     </TabsContent>
                   </Tabs>
                 </CardContent>
@@ -396,6 +432,22 @@ export default function Backtester() {
                 </div>
               </CardContent>
             </Card>
+
+            {/* Strategy Optimizer */}
+            <StrategyOptimizer
+              code={code}
+              symbol={symbol}
+              startDate={startDate}
+              endDate={endDate}
+              config={config}
+              onApplyBest={(fast, slow) => {
+                const newCode = code
+                  .replace(/fastLength\s*=\s*input\.int\(\d+/, `fastLength = input.int(${fast}`)
+                  .replace(/slowLength\s*=\s*input\.int\(\d+/, `slowLength = input.int(${slow}`);
+                setCode(newCode);
+                toast.success(`Applied: Fast SMA = ${fast}, Slow SMA = ${slow}`);
+              }}
+            />
 
             {/* Quick Stats */}
             {backtestResult && (
