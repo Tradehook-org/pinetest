@@ -187,3 +187,12 @@
 - [x] Display probability metrics (profit probability, ruin probability)
 - [x] Display risk metrics (VaR 95%, VaR 99%, CVaR)
 - [x] Write vitest tests for Monte Carlo simulation (9 tests passing)
+
+## Risk Disclosure Footer
+- [x] Create shared RiskDisclosureFooter component with TradeHook legal text
+- [x] Add footer to Home page
+- [x] Add footer to Backtester page
+- [x] Add footer to Strategies page
+- [x] Add footer to History page
+- [x] Add footer to Discover page
+- [x] Add footer to PublicStrategy page

@@ -20,6 +20,7 @@ import {
   Settings,
   ExternalLink
 } from 'lucide-react';
+import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 
 export default function Home() {
   const { user, loading } = useAuth();
@@ -358,6 +359,9 @@ if (longCondition)
           </div>
         </div>
       </footer>
+
+      {/* Risk Disclosure Footer */}
+      <RiskDisclosureFooter />
     </div>
   );
 }

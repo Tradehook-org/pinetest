@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalLink, Home, Share2, Link2, Eye, Copy, Globe, Lock, Users } from 'lucide-react';
+import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 
 export default function Strategies() {
   const { user, loading: authLoading } = useAuth();
@@ -406,6 +407,9 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Risk Disclosure Footer */}
+      <RiskDisclosureFooter />
     </div>
   );
 }

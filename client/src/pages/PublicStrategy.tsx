@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { ArrowLeft, Loader2, FileCode, ExternalLink, Home, Eye, Copy, Code, Play, Download, User, Calendar, Clock } from 'lucide-react';
+import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 
 export default function PublicStrategy() {
   const params = useParams<{ shareId: string }>();
@@ -263,6 +264,9 @@ export default function PublicStrategy() {
           </div>
         </div>
       </div>
+
+      {/* Risk Disclosure Footer */}
+      <RiskDisclosureFooter />
     </div>
   );
 }

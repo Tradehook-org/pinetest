@@ -39,6 +39,7 @@ import {
   GitCompare,
   X
 } from 'lucide-react';
+import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 import PerformanceMetrics from '@/components/PerformanceMetrics';
 import EquityChart from '@/components/EquityChart';
 import TradeTable from '@/components/TradeTable';
@@ -504,6 +505,9 @@ export default function History() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Risk Disclosure Footer */}
+      <RiskDisclosureFooter />
     </div>
   );
 }

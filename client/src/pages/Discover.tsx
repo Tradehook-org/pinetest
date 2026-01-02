@@ -3,6 +3,7 @@ import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2, FileCode, ExternalLink, Home, Eye, Download, User, Search } from 'lucide-react';
+import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 import { Input } from '@/components/ui/input';
 import { useState, useMemo } from 'react';
 
@@ -151,6 +152,9 @@ export default function Discover() {
           </Card>
         )}
       </div>
+
+      {/* Risk Disclosure Footer */}
+      <RiskDisclosureFooter />
     </div>
   );
 }
