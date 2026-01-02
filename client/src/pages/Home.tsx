@@ -111,9 +111,12 @@ export default function Home() {
                 <div className="w-8 h-8 rounded-full bg-muted animate-pulse" />
               ) : user ? (
                 <div className="flex items-center gap-3">
-                  <span className="text-sm text-muted-foreground hidden sm:inline">
-                    {user.name}
-                  </span>
+                  <Link href="/profile">
+                    <Button variant="ghost" size="sm" className="gap-2">
+                      <Settings className="w-4 h-4" />
+                      <span className="hidden sm:inline">{user.name}</span>
+                    </Button>
+                  </Link>
                   <Link href="/backtest">
                     <Button>
                       <Play className="w-4 h-4 mr-2" />

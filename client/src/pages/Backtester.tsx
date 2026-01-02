@@ -23,6 +23,8 @@ import StrategyOptimizer from '@/components/StrategyOptimizer';
 import { WalkForwardOptimizer } from '@/components/WalkForwardOptimizer';
 import { MonteCarloSimulator } from '@/components/MonteCarloSimulator';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
+import { TradeHookDeployment } from '@/components/TradeHookDeployment';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
 const DEFAULT_CODE = `//@version=5
 strategy("My Strategy", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
@@ -211,6 +213,28 @@ export default function Backtester() {
                   {isSaved ? 'Saved' : 'Save'}
                 </Button>
               )}
+              
+              {/* Deploy to TradeHook Button */}
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button variant="outline" size="sm" className="gap-2">
+                    <Rocket className="w-4 h-4" />
+                    Deploy
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                      <Rocket className="w-5 h-5 text-primary" />
+                      Deploy to TradeHook
+                    </DialogTitle>
+                    <DialogDescription>
+                      Generate webhook URLs and TradingView alert templates for live trading
+                    </DialogDescription>
+                  </DialogHeader>
+                  <TradeHookDeployment strategyCode={code} symbol={symbol} />
+                </DialogContent>
+              </Dialog>
             </div>
           </div>
         </div>

@@ -196,3 +196,23 @@
 - [x] Add footer to History page
 - [x] Add footer to Discover page
 - [x] Add footer to PublicStrategy page
+
+## User Profile Page
+- [x] Create Profile page component
+- [x] Display user info (name, avatar, member since)
+- [x] Show user statistics (total strategies, total backtests, shared strategies)
+- [x] Add saved strategies section with quick actions
+- [x] Add backtest history section with recent results
+- [x] Add personal settings section (display preferences, default backtest settings)
+- [x] Add route /profile and navigation link
+- [x] Include RiskDisclosureFooter on profile page
+
+## TradeHook Template Generator
+- [x] Create TradeHookDeployment component
+- [x] Generate webhook URL template for TradeHook
+- [x] Generate TradingView alert message JSON template
+- [x] Generate Pine Script code with alert() calls
+- [x] Add copy-to-clipboard for all templates
+- [x] Add setup guide/instructions
+- [x] Add "Deploy to TradeHook" button on Backtester page
+- [x] Link to TradeHook.org for account setup
