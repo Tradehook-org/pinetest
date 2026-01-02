@@ -12,6 +12,8 @@ import PublicStrategy from "./pages/PublicStrategy";
 import Discover from "./pages/Discover";
 import Profile from "./pages/Profile";
 import NinjaTrader from "./pages/NinjaTrader";
+import TradingView from "./pages/TradingView";
+import GettingStarted from "./pages/GettingStarted";
 
 function Router() {
   return (
@@ -24,6 +26,8 @@ function Router() {
       <Route path={"/discover"} component={Discover} />
       <Route path={"/profile"} component={Profile} />
       <Route path={"/ninjatrader"} component={NinjaTrader} />
+      <Route path={"/tradingview"} component={TradingView} />
+      <Route path={"/getting-started"} component={GettingStarted} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

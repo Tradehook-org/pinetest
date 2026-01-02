@@ -351,6 +351,22 @@ export default function Backtester() {
                         NinjaScript
                       </Button>
                     </div>
+                    {/* TradingView Badge for Pine Script */}
+                    {scriptType === 'pine' && (
+                      <a 
+                        href="https://www.tradingview.com/?aff_id=160052&aff_sub=MTMGBS&source=Tradehook" 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+                        title="Powered by TradingView Pine Script®"
+                      >
+                        <img 
+                          src="/partners/tradingview-icon.png" 
+                          alt="TradingView" 
+                          className="h-6 w-auto"
+                        />
+                      </a>
+                    )}
                     {/* NinjaTrader Ecosystem Badge */}
                     {scriptType === 'ninjascript' && (
                       <a 

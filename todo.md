@@ -314,3 +314,22 @@
 - [x] Add NinjaTrader Partner section to landing page footer
 - [x] Include affiliate link (https://ninjatraderus.pxf.io/MA4jPM) in CTAs
 - [x] Add route for NinjaTrader page in App.tsx
+
+## TradingView Partnership Section
+- [x] Search for TradingView branding assets and guidelines
+- [x] Download TradingView logos to public assets folder
+- [x] Create dedicated TradingView partner page (/tradingview)
+- [x] Add TradingView badge to Pine Script editor section
+- [x] Add TradingView Partner section to landing page
+- [x] Include affiliate link (https://www.tradingview.com/?aff_id=160052&aff_sub=MTMGBS&source=Tradehook) in CTAs
+- [x] Add route for TradingView page in App.tsx
+- [x] Add TradingView disclaimer to RiskDisclosureFooter if needed
+
+## Getting Started Guide - NinjaTrader Export
+- [x] Create Getting Started guide page (/getting-started)
+- [x] Add step-by-step tutorial for exporting strategies to NinjaTrader
+- [x] Include code conversion examples (Pine Script to NinjaScript)
+- [x] Add NinjaTrader setup instructions
+- [x] Include webhook/TradeHook integration guide
+- [x] Add screenshots and visual aids
+- [x] Add route for Getting Started page in App.tsx

@@ -293,38 +293,81 @@ if (longCondition)
         </div>
       </section>
 
-      {/* NinjaTrader Partner Section */}
+      {/* Partner Platforms Section */}
       <section className="py-16 bg-gradient-to-b from-background to-gray-900/50">
         <div className="container">
-          <div className="text-center mb-8">
-            <p className="text-sm text-muted-foreground uppercase tracking-wider mb-2">Our Recommended Trading Platform</p>
+          <div className="text-center mb-10">
+            <p className="text-sm text-muted-foreground uppercase tracking-wider mb-2">Our Partner Platforms</p>
+            <h2 className="text-2xl font-bold text-foreground">Powered by Industry Leaders</h2>
           </div>
-          <div className="flex flex-col md:flex-row items-center justify-center gap-8 max-w-4xl mx-auto">
-            <a 
-              href="https://ninjatraderus.pxf.io/MA4jPM" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="hover:opacity-80 transition-opacity"
-            >
-              <img 
-                src="/partners/ninjatrader-ecosystem-orange.svg" 
-                alt="NinjaTrader Ecosystem Partner" 
-                className="h-14 w-auto"
-              />
-            </a>
-            <div className="text-center md:text-left max-w-lg">
-              <p className="text-muted-foreground mb-3">
-                NinjaTrader® is our #1 recommended trading platform preferred by traders worldwide. 
-                Our backtester fully supports NinjaScript (C#) strategies.
+          <div className="grid md:grid-cols-2 gap-8 max-w-5xl mx-auto">
+            {/* TradingView Partner */}
+            <div className="bg-card/30 rounded-xl p-6 border border-border hover:border-blue-500/30 transition-colors">
+              <div className="flex items-center gap-4 mb-4">
+                <a 
+                  href="https://www.tradingview.com/?aff_id=160052&aff_sub=MTMGBS&source=Tradehook" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="hover:opacity-80 transition-opacity"
+                >
+                  <img 
+                    src="/partners/tradingview-logo.png" 
+                    alt="TradingView" 
+                    className="h-10 w-auto"
+                  />
+                </a>
+              </div>
+              <p className="text-muted-foreground text-sm mb-4">
+                The world's most popular charting platform. Our backtester is powered by Pine Script®, 
+                TradingView's proprietary scripting language.
               </p>
-              <div className="flex flex-wrap justify-center md:justify-start gap-3">
+              <div className="flex flex-wrap gap-2">
+                <a 
+                  href="https://www.tradingview.com/?aff_id=160052&aff_sub=MTMGBS&source=Tradehook" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                >
+                  <Button variant="outline" size="sm" className="gap-1 border-blue-500/30 hover:bg-blue-500/10">
+                    Try TradingView
+                    <ExternalLink className="w-3 h-3" />
+                  </Button>
+                </a>
+                <Link href="/tradingview">
+                  <Button variant="ghost" size="sm" className="gap-1">
+                    Learn More
+                    <ChevronRight className="w-3 h-3" />
+                  </Button>
+                </Link>
+              </div>
+            </div>
+            {/* NinjaTrader Partner */}
+            <div className="bg-card/30 rounded-xl p-6 border border-border hover:border-primary/30 transition-colors">
+              <div className="flex items-center gap-4 mb-4">
+                <a 
+                  href="https://ninjatraderus.pxf.io/MA4jPM" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="hover:opacity-80 transition-opacity"
+                >
+                  <img 
+                    src="/partners/ninjatrader-ecosystem-orange.svg" 
+                    alt="NinjaTrader Ecosystem Partner" 
+                    className="h-10 w-auto"
+                  />
+                </a>
+              </div>
+              <p className="text-muted-foreground text-sm mb-4">
+                Our #1 recommended trading platform for futures. Our backtester fully supports 
+                NinjaScript (C#) strategies for seamless integration.
+              </p>
+              <div className="flex flex-wrap gap-2">
                 <a 
                   href="https://ninjatraderus.pxf.io/MA4jPM" 
                   target="_blank" 
                   rel="noopener noreferrer"
                 >
                   <Button variant="outline" size="sm" className="gap-1">
-                    Get Started Free
+                    Get NinjaTrader
                     <ExternalLink className="w-3 h-3" />
                   </Button>
                 </a>
