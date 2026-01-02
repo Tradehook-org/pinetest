@@ -369,3 +369,16 @@
 - [x] Generate OG preview image for the site (og-image.png)
 - [x] Add og:image meta tags to index.html
 - [x] Add Twitter card image tags
+
+## Blog/Resources Section
+- [x] Create Resources page component (/resources)
+- [x] Add educational articles about Pine Script basics
+- [x] Add backtesting best practices guide
+- [x] Add strategy optimization tutorial (curve fitting article)
+- [x] Add route and navigation link
+- [x] Include SEO meta tags for resources page
+
+## Hreflang Tags for International SEO
+- [x] Add hreflang tags to index.html
+- [x] Support English (en) as primary language
+- [x] Add x-default hreflang tag
