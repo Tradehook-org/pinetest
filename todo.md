@@ -1,0 +1,98 @@
+# Pine Script Strategy Backtester - TODO
+
+## Core Features
+
+### Pine Script Parser & Validator
+- [ ] Pine Script lexer for tokenization
+- [ ] Syntax validation for strategy code
+- [x] Support for built-in functions (strategy.entry, strategy.exit, etc.)
+- [ ] Variable and indicator detection
+- [ ] Error reporting with line numbers
+
+### Historical Data Integration
+- [ ] Polygon.io API integration for futures data
+- [ ] Alpha Vantage fallback API
+- [x] Support for ES, NQ, CL, GC, MES, MNQ contracts (UI selector)
+- [ ] OHLCV data caching in database
+- [x] Date range filtering
+
+### Backtesting Engine
+- [x] Entry/exit signal detection (simulated)
+- [x] Position sizing based on account balance
+- [x] Commission simulation
+- [x] Slippage simulation
+- [x] Market order execution (simulated)
+- [ ] Limit order execution
+- [ ] Stop order execution
+- [x] Trade logging and history
+
+### Performance Metrics
+- [x] Total P&L calculation
+- [x] ROI percentage
+- [x] Win rate calculation
+- [x] Profit factor
+- [x] Max drawdown ($ and %)
+- [x] Sharpe ratio
+- [x] Sortino ratio
+- [x] Average win vs average loss
+- [x] Longest winning streak
+- [x] Longest losing streak
+- [x] Monthly breakdown table
+- [ ] Yearly breakdown table
+
+### Visualizations
+- [x] Equity curve chart (Recharts)
+- [x] Drawdown chart
+- [ ] Trade distribution histogram
+- [x] Monthly returns heatmap
+
+### User Interface
+- [x] Monaco Editor with Pine Script syntax highlighting
+- [x] Date range selector
+- [x] Initial capital input
+- [x] Position size input
+- [x] Commission settings
+- [x] Slippage settings
+- [x] Symbol selector for futures contracts
+
+### Export Features
+- [ ] Export results to CSV
+- [ ] Export results to PDF
+
+### TradeHook Integration
+- [ ] "Deploy to TradeHook" button
+- [ ] Webhook URL generation
+- [ ] TradingView alert format export
+- [ ] OAuth integration with TradeHook
+
+### Sample Strategies
+- [x] Simple Moving Average Crossover
+- [x] RSI Overbought/Oversold
+- [x] MACD Signal Line Cross
+- [x] Bollinger Band Breakout
+
+## Database Schema
+- [x] Users table (from scaffold)
+- [x] Strategies table
+- [x] Backtests table
+- [ ] Trades table
+- [ ] Historical data cache table
+
+## Pages
+- [x] Home page (landing)
+- [x] Backtest page (main functionality)
+- [x] Strategies page (strategy library)
+- [x] History page (past backtests)
+
+## Bugs & Issues
+- [x] Fixed Monaco tokenizer error (simplified to JavaScript language)
+- [x] Fixed TradeTable toUpperCase error on undefined direction
+- [ ] Fix trade direction in backtest engine (showing UNKNOWN)
+- [ ] Add real market data integration
+
+## Testing
+- [x] Write vitest tests for backtest engine
+- [x] Write vitest tests for Pine Script validation
+- [x] Write vitest tests for data symbols API
+- [ ] Write vitest tests for strategy CRUD
+- [ ] Write vitest tests for authentication flow

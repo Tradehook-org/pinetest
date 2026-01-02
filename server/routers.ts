@@ -1,28 +1,532 @@
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
+import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
+import { z } from "zod";
+import { parsePineScript, validatePineScript, PINE_SCRIPT_BUILTINS, PINE_SCRIPT_KEYWORDS } from "./pineParser";
+import { fetchHistoricalData, getAllSymbols, SUPPORTED_SYMBOLS } from "./dataService";
+import { runBacktest, BacktestConfig } from "./backtestEngine";
+import { calculateMetrics, getTradeDistribution, formatMetricsForDisplay } from "./metrics";
+import { getDb } from "./db";
+import { strategies, backtests, trades, deployments } from "../drizzle/schema";
+import { eq, desc } from "drizzle-orm";
+import { nanoid } from "nanoid";
 
 export const appRouter = router({
-    // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      return {
-        success: true,
-      } as const;
+      return { success: true } as const;
     }),
   }),
 
-  // TODO: add feature routers here, e.g.
-  // todo: router({
-  //   list: protectedProcedure.query(({ ctx }) =>
-  //     db.getUserTodos(ctx.user.id)
-  //   ),
-  // }),
+  // Pine Script validation
+  pine: router({
+    validate: publicProcedure
+      .input(z.object({ code: z.string() }))
+      .mutation(({ input }) => {
+        return validatePineScript(input.code);
+      }),
+
+    parse: publicProcedure
+      .input(z.object({ code: z.string() }))
+      .mutation(({ input }) => {
+        return parsePineScript(input.code);
+      }),
+
+    getBuiltins: publicProcedure.query(() => ({
+      functions: PINE_SCRIPT_BUILTINS,
+      keywords: PINE_SCRIPT_KEYWORDS,
+    })),
+  }),
+
+  // Historical data
+  data: router({
+    getSymbols: publicProcedure.query(() => getAllSymbols()),
+
+    fetch: publicProcedure
+      .input(z.object({
+        symbol: z.string(),
+        startDate: z.string(),
+        endDate: z.string(),
+        useSampleData: z.boolean().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        const result = await fetchHistoricalData(
+          input.symbol,
+          new Date(input.startDate),
+          new Date(input.endDate),
+          { useSampleData: input.useSampleData }
+        );
+        return result;
+      }),
+  }),
+
+  // Backtesting
+  backtest: router({
+    run: publicProcedure
+      .input(z.object({
+        code: z.string(),
+        symbol: z.string(),
+        startDate: z.string(),
+        endDate: z.string(),
+        config: z.object({
+          initialCapital: z.number(),
+          positionSize: z.number(),
+          positionSizeType: z.enum(['percent', 'fixed']),
+          commission: z.number(),
+          slippage: z.number(),
+          pyramiding: z.number(),
+        }),
+        useSampleData: z.boolean().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        // Parse the Pine Script
+        const parseResult = parsePineScript(input.code);
+        if (!parseResult.isValid) {
+          return {
+            success: false,
+            error: 'Invalid Pine Script',
+            parseErrors: parseResult.errors,
+          };
+        }
+
+        // Fetch historical data
+        const dataResult = await fetchHistoricalData(
+          input.symbol,
+          new Date(input.startDate),
+          new Date(input.endDate),
+          { useSampleData: input.useSampleData }
+        );
+
+        if (!dataResult.success || dataResult.data.length === 0) {
+          return {
+            success: false,
+            error: dataResult.error || 'No historical data available',
+          };
+        }
+
+        // Run backtest
+        const backtestResult = runBacktest(
+          dataResult.data,
+          parseResult,
+          input.symbol,
+          input.config as BacktestConfig
+        );
+
+        // Calculate metrics
+        const metrics = calculateMetrics(backtestResult, input.config.initialCapital);
+        const distribution = getTradeDistribution(backtestResult.trades);
+        const formattedMetrics = formatMetricsForDisplay(metrics);
+
+        return {
+          success: true,
+          result: backtestResult,
+          metrics,
+          distribution,
+          formattedMetrics,
+          dataSource: dataResult.source,
+          parseResult,
+        };
+      }),
+
+    // Save backtest to database
+    save: protectedProcedure
+      .input(z.object({
+        strategyName: z.string(),
+        code: z.string(),
+        symbol: z.string(),
+        startDate: z.string(),
+        endDate: z.string(),
+        config: z.object({
+          initialCapital: z.number(),
+          positionSize: z.number(),
+          positionSizeType: z.enum(['percent', 'fixed']),
+          commission: z.number(),
+          slippage: z.number(),
+          pyramiding: z.number(),
+        }),
+        result: z.any(),
+        metrics: z.any(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        // Save or update strategy
+        const existingStrategy = await db.select()
+          .from(strategies)
+          .where(eq(strategies.userId, ctx.user.id))
+          .limit(1);
+
+        let strategyId: number;
+        
+        if (existingStrategy.length > 0 && existingStrategy[0].name === input.strategyName) {
+          strategyId = existingStrategy[0].id;
+          await db.update(strategies)
+            .set({ code: input.code, updatedAt: new Date() })
+            .where(eq(strategies.id, strategyId));
+        } else {
+          const [newStrategy] = await db.insert(strategies)
+            .values({
+              userId: ctx.user.id,
+              name: input.strategyName,
+              code: input.code,
+              description: `Backtest on ${input.symbol}`,
+            })
+            .$returningId();
+          strategyId = newStrategy.id;
+        }
+
+        // Save backtest
+        const [newBacktest] = await db.insert(backtests)
+          .values({
+            strategyId,
+            userId: ctx.user.id,
+            strategyCode: input.code,
+            symbol: input.symbol,
+            startDate: new Date(input.startDate),
+            endDate: new Date(input.endDate),
+            initialCapital: String(input.config.initialCapital),
+            positionSize: String(input.config.positionSize),
+            commission: String(input.config.commission),
+            slippage: String(input.config.slippage),
+            metrics: input.metrics,
+            status: 'completed',
+            completedAt: new Date(),
+          })
+          .$returningId();
+
+        // Save trades
+        for (const trade of input.result.trades) {
+          await db.insert(trades).values({
+            backtestId: newBacktest.id,
+            symbol: trade.symbol,
+            side: trade.side,
+            entryTime: new Date(trade.entryTime),
+            exitTime: trade.exitTime ? new Date(trade.exitTime) : null,
+            entryPrice: trade.entryPrice,
+            exitPrice: trade.exitPrice || null,
+            quantity: trade.quantity,
+            pnl: trade.pnl || null,
+            pnlPercent: trade.pnlPercent || null,
+            commission: trade.commission,
+            slippage: trade.slippage,
+            orderType: trade.orderType,
+            status: trade.status,
+          });
+        }
+
+        return { success: true, backtestId: newBacktest.id, strategyId };
+      }),
+
+    // Get user's backtests
+    list: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return [];
+
+      return db.select()
+        .from(backtests)
+        .where(eq(backtests.userId, ctx.user.id))
+        .orderBy(desc(backtests.createdAt))
+        .limit(50);
+    }),
+  }),
+
+  // Strategy management
+  strategy: router({
+    list: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return [];
+
+      return db.select()
+        .from(strategies)
+        .where(eq(strategies.userId, ctx.user.id))
+        .orderBy(desc(strategies.updatedAt));
+    }),
+
+    get: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) return null;
+
+        const [strategy] = await db.select()
+          .from(strategies)
+          .where(eq(strategies.id, input.id))
+          .limit(1);
+
+        if (strategy?.userId !== ctx.user.id) return null;
+        return strategy;
+      }),
+
+    save: protectedProcedure
+      .input(z.object({
+        id: z.number().optional(),
+        name: z.string(),
+        code: z.string(),
+        description: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        if (input.id) {
+          await db.update(strategies)
+            .set({
+              name: input.name,
+              code: input.code,
+              description: input.description,
+              updatedAt: new Date(),
+            })
+            .where(eq(strategies.id, input.id));
+          return { id: input.id };
+        } else {
+          const [newStrategy] = await db.insert(strategies)
+            .values({
+              userId: ctx.user.id,
+              name: input.name,
+              code: input.code,
+              description: input.description,
+            })
+            .$returningId();
+          return { id: newStrategy.id };
+        }
+      }),
+
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        await db.delete(strategies)
+          .where(eq(strategies.id, input.id));
+        return { success: true };
+      }),
+  }),
+
+  // TradeHook deployment
+  deploy: router({
+    create: protectedProcedure
+      .input(z.object({
+        strategyId: z.number(),
+        name: z.string(),
+        tradehookUrl: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        const webhookToken = nanoid(32);
+        const webhookUrl = `https://tradehook.org/webhook/${webhookToken}`;
+
+        const [deployment] = await db.insert(deployments)
+          .values({
+            strategyId: input.strategyId,
+            userId: ctx.user.id,
+            webhookUrl,
+            webhookToken,
+            alertMessage: JSON.stringify({ name: input.name, tradehookUrl: input.tradehookUrl }),
+            isActive: 1,
+          })
+          .$returningId();
+
+        return {
+          id: deployment.id,
+          webhookUrl,
+          webhookToken,
+        };
+      }),
+
+    list: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return [];
+
+      return db.select()
+        .from(deployments)
+        .where(eq(deployments.userId, ctx.user.id))
+        .orderBy(desc(deployments.createdAt));
+    }),
+
+    deactivate: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        await db.update(deployments)
+          .set({ isActive: 0 })
+          .where(eq(deployments.id, input.id));
+
+        return { success: true };
+      }),
+
+    generateAlertMessage: publicProcedure
+      .input(z.object({
+        webhookToken: z.string(),
+        action: z.enum(['buy', 'sell', 'close']),
+        symbol: z.string(),
+        quantity: z.number().optional(),
+      }))
+      .mutation(({ input }) => {
+        // Generate TradingView alert message format
+        const message = JSON.stringify({
+          token: input.webhookToken,
+          action: input.action,
+          symbol: input.symbol,
+          quantity: input.quantity || '{{strategy.order.contracts}}',
+          price: '{{close}}',
+          timestamp: '{{timenow}}',
+        });
+
+        return { message };
+      }),
+  }),
+
+  // Sample strategies
+  samples: router({
+    list: publicProcedure.query(() => SAMPLE_STRATEGIES),
+    
+    get: publicProcedure
+      .input(z.object({ id: z.string() }))
+      .query(({ input }) => {
+        return SAMPLE_STRATEGIES.find(s => s.id === input.id) || null;
+      }),
+  }),
 });
+
+// Sample strategies
+const SAMPLE_STRATEGIES = [
+  {
+    id: 'sma-crossover',
+    name: 'SMA Crossover',
+    description: 'Simple Moving Average crossover strategy. Goes long when fast SMA crosses above slow SMA, exits when it crosses below.',
+    code: `//@version=5
+strategy("SMA Crossover", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+
+// Inputs
+fastLength = input.int(10, "Fast SMA Length", minval=1)
+slowLength = input.int(20, "Slow SMA Length", minval=1)
+
+// Calculate SMAs
+fastSMA = ta.sma(close, fastLength)
+slowSMA = ta.sma(close, slowLength)
+
+// Plot SMAs
+plot(fastSMA, "Fast SMA", color=color.blue)
+plot(slowSMA, "Slow SMA", color=color.red)
+
+// Entry conditions
+longCondition = ta.crossover(fastSMA, slowSMA)
+shortCondition = ta.crossunder(fastSMA, slowSMA)
+
+// Execute trades
+if (longCondition)
+    strategy.entry("Long", strategy.long)
+
+if (shortCondition)
+    strategy.close("Long")
+`,
+  },
+  {
+    id: 'rsi-overbought-oversold',
+    name: 'RSI Overbought/Oversold',
+    description: 'RSI mean reversion strategy. Goes long when RSI is oversold (<30), exits when overbought (>70).',
+    code: `//@version=5
+strategy("RSI Strategy", overlay=false, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+
+// Inputs
+rsiLength = input.int(14, "RSI Length", minval=1)
+overbought = input.int(70, "Overbought Level")
+oversold = input.int(30, "Oversold Level")
+
+// Calculate RSI
+rsiValue = ta.rsi(close, rsiLength)
+
+// Plot RSI
+plot(rsiValue, "RSI", color=color.purple)
+hline(overbought, "Overbought", color=color.red)
+hline(oversold, "Oversold", color=color.green)
+
+// Entry conditions
+longCondition = rsiValue < oversold
+exitCondition = rsiValue > overbought
+
+// Execute trades
+if (longCondition)
+    strategy.entry("Long", strategy.long)
+
+if (exitCondition)
+    strategy.close("Long")
+`,
+  },
+  {
+    id: 'macd-signal-cross',
+    name: 'MACD Signal Cross',
+    description: 'MACD crossover strategy. Goes long when MACD crosses above signal line, exits when it crosses below.',
+    code: `//@version=5
+strategy("MACD Strategy", overlay=false, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+
+// Inputs
+fastLength = input.int(12, "Fast Length")
+slowLength = input.int(26, "Slow Length")
+signalLength = input.int(9, "Signal Length")
+
+// Calculate MACD
+[macdLine, signalLine, histLine] = ta.macd(close, fastLength, slowLength, signalLength)
+
+// Plot MACD
+plot(macdLine, "MACD", color=color.blue)
+plot(signalLine, "Signal", color=color.orange)
+plot(histLine, "Histogram", style=plot.style_histogram, color=histLine >= 0 ? color.green : color.red)
+
+// Entry conditions
+longCondition = ta.crossover(macdLine, signalLine)
+shortCondition = ta.crossunder(macdLine, signalLine)
+
+// Execute trades
+if (longCondition)
+    strategy.entry("Long", strategy.long)
+
+if (shortCondition)
+    strategy.close("Long")
+`,
+  },
+  {
+    id: 'bollinger-breakout',
+    name: 'Bollinger Band Breakout',
+    description: 'Bollinger Band breakout strategy. Goes long when price closes above upper band, exits when it closes below middle band.',
+    code: `//@version=5
+strategy("Bollinger Breakout", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+
+// Inputs
+length = input.int(20, "BB Length", minval=1)
+mult = input.float(2.0, "BB Multiplier", minval=0.1)
+
+// Calculate Bollinger Bands
+[middle, upper, lower] = ta.bb(close, length, mult)
+
+// Plot Bollinger Bands
+plot(middle, "Middle", color=color.yellow)
+plot(upper, "Upper", color=color.blue)
+plot(lower, "Lower", color=color.blue)
+
+// Entry conditions
+longCondition = close > upper
+exitCondition = close < middle
+
+// Execute trades
+if (longCondition)
+    strategy.entry("Long", strategy.long)
+
+if (exitCondition)
+    strategy.close("Long")
+`,
+  },
+];
 
 export type AppRouter = typeof appRouter;
