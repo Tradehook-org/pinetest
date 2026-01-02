@@ -8,6 +8,7 @@ import { fetchHistoricalData, getAllSymbols, SUPPORTED_SYMBOLS } from "./dataSer
 import { runBacktest, BacktestConfig } from "./backtestEngine";
 import { calculateMetrics, getTradeDistribution, formatMetricsForDisplay } from "./metrics";
 import { WalkForwardEngine, WalkForwardConfig, ParameterRange } from "./walkForwardEngine";
+import { runMonteCarloSimulation, DEFAULT_MONTE_CARLO_CONFIG, MonteCarloConfig, Trade as MonteCarloTrade } from "./monteCarloEngine";
 import { getDb } from "./db";
 import { strategies, backtests, trades, deployments, users } from "../drizzle/schema";
 import { eq, desc } from "drizzle-orm";
@@ -198,6 +199,50 @@ export const appRouter = router({
           return {
             success: false,
             error: error instanceof Error ? error.message : 'Walk-forward optimization failed',
+          };
+        }
+      }),
+
+    // Monte Carlo simulation
+    monteCarlo: publicProcedure
+      .input(z.object({
+        trades: z.array(z.object({
+          pnl: z.number(),
+          entryTime: z.string(),
+          exitTime: z.string(),
+          side: z.enum(['long', 'short']),
+        })),
+        initialCapital: z.number(),
+        config: z.object({
+          numSimulations: z.number().min(100).max(10000).default(1000),
+          confidenceLevel: z.number().min(0.9).max(0.99).default(0.95),
+          ruinThreshold: z.number().min(0.1).max(0.9).default(0.5),
+          method: z.enum(['shuffle', 'bootstrap', 'both']).default('shuffle'),
+        }).optional(),
+      }))
+      .mutation(async ({ input }) => {
+        const config: MonteCarloConfig = {
+          ...DEFAULT_MONTE_CARLO_CONFIG,
+          ...input.config,
+        };
+
+        const trades: MonteCarloTrade[] = input.trades.map(t => ({
+          pnl: t.pnl,
+          entryTime: new Date(t.entryTime),
+          exitTime: new Date(t.exitTime),
+          side: t.side,
+        }));
+
+        try {
+          const result = runMonteCarloSimulation(trades, input.initialCapital, config);
+          return {
+            success: true,
+            result,
+          };
+        } catch (error) {
+          return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Monte Carlo simulation failed',
           };
         }
       }),

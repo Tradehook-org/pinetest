@@ -21,6 +21,7 @@ import TradeDistributionChart from '@/components/TradeDistributionChart';
 import ExportButtons from '@/components/ExportButtons';
 import StrategyOptimizer from '@/components/StrategyOptimizer';
 import { WalkForwardOptimizer } from '@/components/WalkForwardOptimizer';
+import { MonteCarloSimulator } from '@/components/MonteCarloSimulator';
 
 const DEFAULT_CODE = `//@version=5
 strategy("My Strategy", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
@@ -458,6 +459,19 @@ export default function Backtester() {
               endDate={endDate}
               config={config}
             />
+
+            {/* Monte Carlo Simulation */}
+            {backtestResult && backtestResult.result.trades.length > 0 && (
+              <MonteCarloSimulator
+                trades={backtestResult.result.trades.map((t: any) => ({
+                  pnl: t.pnl,
+                  entryTime: t.entryTime,
+                  exitTime: t.exitTime,
+                  side: t.side || 'long',
+                }))}
+                initialCapital={config.initialCapital}
+              />
+            )}
 
             {/* Quick Stats */}
             {backtestResult && (

@@ -172,3 +172,18 @@
 - [x] Display in-sample vs out-of-sample performance comparison
 - [x] Show parameter stability across windows
 - [x] Calculate robustness score and overfitting risk assessment
+
+## Monte Carlo Simulation Feature
+- [x] Create Monte Carlo simulation engine
+- [x] Implement trade sequence randomization (shuffle trade order)
+- [x] Implement trade sampling with replacement (bootstrap)
+- [x] Run N simulations (default 1000) to generate distribution
+- [x] Calculate confidence intervals (95%, 99%) for key metrics
+- [x] Calculate probability of ruin (equity dropping below threshold)
+- [x] Calculate statistical significance (p-value, z-score)
+- [x] Create Monte Carlo simulation UI component
+- [x] Display distribution histograms for ROI
+- [x] Display percentile table and return distribution
+- [x] Display probability metrics (profit probability, ruin probability)
+- [x] Display risk metrics (VaR 95%, VaR 99%, CVaR)
+- [x] Write vitest tests for Monte Carlo simulation (9 tests passing)
