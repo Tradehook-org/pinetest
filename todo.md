@@ -352,3 +352,20 @@
 - [x] Create useCanonical hook for dynamic canonical URLs
 - [x] Add canonical tags to all page components (Home, Backtester, Strategies, History, TradingView, NinjaTrader, GettingStarted, Profile, Discover)
 - [x] Add robots.txt with sitemap reference
+
+## Schema.org JSON-LD Structured Data
+- [x] Add SoftwareApplication schema to index.html
+- [x] Include application name, description, category
+- [x] Add offers (free pricing) and operating system
+- [x] Add Organization schema for TradeHook
+- [x] Add WebSite schema with search action
+
+## Google Search Console Setup Guide
+- [x] Create setup instructions document (docs/google-search-console-setup.md)
+- [x] Include sitemap submission steps
+- [x] Add verification methods
+
+## Open Graph Images
+- [x] Generate OG preview image for the site (og-image.png)
+- [x] Add og:image meta tags to index.html
+- [x] Add Twitter card image tags
