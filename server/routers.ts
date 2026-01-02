@@ -377,6 +377,7 @@ export const appRouter = router({
         }),
         result: z.any(),
         metrics: z.any(),
+        scheduledBacktestId: z.number().optional(), // For scheduled backtest notifications
       }))
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
@@ -448,6 +449,51 @@ export const appRouter = router({
             orderType: trade.orderType,
             status: trade.status,
           });
+        }
+
+        // Check if this is a scheduled backtest and send notification
+        if (input.scheduledBacktestId) {
+          const { sendBacktestCompletionNotification } = await import('./backtestNotification');
+          
+          // Get the scheduled backtest details
+          const [schedule] = await db.select()
+            .from(scheduledBacktests)
+            .where(eq(scheduledBacktests.id, input.scheduledBacktestId))
+            .limit(1);
+          
+          if (schedule && schedule.notifyOnComplete === 1) {
+            // Get strategy name
+            const [strategy] = await db.select()
+              .from(strategies)
+              .where(eq(strategies.id, schedule.strategyId))
+              .limit(1);
+            
+            const finalEquity = input.config.initialCapital + (input.metrics.totalPnL || 0);
+            
+            await sendBacktestCompletionNotification({
+              scheduleName: schedule.name,
+              strategyName: strategy?.name || input.strategyName,
+              symbol: input.symbol,
+              startDate: input.startDate,
+              endDate: input.endDate,
+              initialCapital: input.config.initialCapital,
+              finalEquity,
+              totalPnL: input.metrics.totalPnL || 0,
+              roi: input.metrics.roi || 0,
+              winRate: input.metrics.winRate || 0,
+              totalTrades: input.metrics.totalTrades || 0,
+              winningTrades: input.metrics.winningTrades || 0,
+              losingTrades: input.metrics.losingTrades || 0,
+              sharpeRatio: input.metrics.sharpeRatio,
+              maxDrawdown: input.metrics.maxDrawdown,
+              profitFactor: input.metrics.profitFactor,
+            });
+            
+            // Update last notification sent timestamp
+            await db.update(scheduledBacktests)
+              .set({ lastNotificationSentAt: new Date() })
+              .where(eq(scheduledBacktests.id, input.scheduledBacktestId));
+          }
         }
 
         return { success: true, backtestId: newBacktest.id, strategyId };
@@ -920,6 +966,8 @@ export const appRouter = router({
         scheduleDayOfWeek: z.number().optional(),
         scheduleDayOfMonth: z.number().optional(),
         lookbackDays: z.number().optional().default(30),
+        notifyOnComplete: z.boolean().optional().default(false),
+        notifyEmail: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
@@ -960,6 +1008,8 @@ export const appRouter = router({
             scheduleDayOfMonth: input.scheduleDayOfMonth,
             lookbackDays: input.lookbackDays,
             nextRunAt: nextRun,
+            notifyOnComplete: input.notifyOnComplete ? 1 : 0,
+            notifyEmail: input.notifyEmail,
           })
           .$returningId();
 

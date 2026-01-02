@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
-import { Plus, Calendar, Clock, Trash2, Edit, Play, Pause, ArrowLeft, Loader2, Home, ExternalLink, CalendarClock, RefreshCw } from 'lucide-react';
+import { Plus, Calendar, Clock, Trash2, Edit, Play, Pause, ArrowLeft, Loader2, Home, ExternalLink, CalendarClock, RefreshCw, Bell, BellOff, Mail } from 'lucide-react';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 
 const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -41,6 +41,8 @@ export default function ScheduledBacktests() {
     scheduleDayOfWeek: 1,
     scheduleDayOfMonth: 1,
     lookbackDays: 30,
+    notifyOnComplete: true,
+    notifyEmail: user?.email || '',
   });
 
   const { data: schedules, isLoading, refetch } = trpc.scheduledBacktest.list.useQuery(undefined, {
@@ -95,6 +97,8 @@ export default function ScheduledBacktests() {
       scheduleDayOfWeek: 1,
       scheduleDayOfMonth: 1,
       lookbackDays: 30,
+      notifyOnComplete: true,
+      notifyEmail: user?.email || '',
     });
   };
 
@@ -343,6 +347,41 @@ export default function ScheduledBacktests() {
                       </div>
                     )}
                   </div>
+
+                  {/* Notification Settings */}
+                  <div className="space-y-4 pt-4 border-t border-border">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        {formData.notifyOnComplete ? (
+                          <Bell className="w-4 h-4 text-primary" />
+                        ) : (
+                          <BellOff className="w-4 h-4 text-muted-foreground" />
+                        )}
+                        <Label>Email Notifications</Label>
+                      </div>
+                      <Switch
+                        checked={formData.notifyOnComplete}
+                        onCheckedChange={(checked) => setFormData({ ...formData, notifyOnComplete: checked })}
+                      />
+                    </div>
+                    {formData.notifyOnComplete && (
+                      <div className="space-y-2">
+                        <Label className="flex items-center gap-2">
+                          <Mail className="w-4 h-4" />
+                          Notification Email
+                        </Label>
+                        <Input
+                          type="email"
+                          value={formData.notifyEmail}
+                          onChange={(e) => setFormData({ ...formData, notifyEmail: e.target.value })}
+                          placeholder="your@email.com"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          You'll receive a performance summary when the backtest completes.
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
@@ -413,13 +452,19 @@ export default function ScheduledBacktests() {
                         <span>Last run: {new Date(schedule.lastRunAt).toLocaleString()}</span>
                       </div>
                     )}
-                    <div className="flex gap-2 pt-2">
+                    <div className="flex flex-wrap gap-2 pt-2">
                       <Badge variant={schedule.isEnabled === 1 ? 'default' : 'secondary'}>
                         {schedule.isEnabled === 1 ? 'Active' : 'Paused'}
                       </Badge>
                       <Badge variant="outline">
                         ${Number(schedule.initialCapital).toLocaleString()}
                       </Badge>
+                      {schedule.notifyOnComplete === 1 && (
+                        <Badge variant="outline" className="flex items-center gap-1">
+                          <Bell className="w-3 h-3" />
+                          Notify
+                        </Badge>
+                      )}
                     </div>
                   </div>
                 </CardContent>

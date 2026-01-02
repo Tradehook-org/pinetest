@@ -147,6 +147,10 @@ export const scheduledBacktests = mysqlTable("scheduled_backtests", {
   lastRunAt: timestamp("lastRunAt"),
   nextRunAt: timestamp("nextRunAt"),
   lastBacktestId: int("lastBacktestId"), // Reference to the last backtest run
+  // Notification settings
+  notifyOnComplete: int("notifyOnComplete").default(0).notNull(), // 0 = disabled, 1 = enabled
+  notifyEmail: varchar("notifyEmail", { length: 320 }), // Email to send notifications to
+  lastNotificationSentAt: timestamp("lastNotificationSentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

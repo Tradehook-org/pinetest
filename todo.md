@@ -486,3 +486,14 @@
 - [x] Show last run and next run times
 - [x] Add delete schedule functionality
 - [x] Add route /scheduled to App.tsx
+
+## Email Notifications for Scheduled Backtests
+- [x] Add notifyOnComplete field to scheduledBacktests table
+- [x] Add notifyEmail field to scheduledBacktests table
+- [x] Create email notification service using built-in notification API
+- [x] Add notification toggle to schedule creation form
+- [x] Add email input field to schedule form
+- [x] Generate performance summary for email content
+- [x] Send notification when scheduled backtest completes
+- [x] Include ROI, P&L, Win Rate, Sharpe Ratio in email
+- [x] Add notification badge to schedule list view
