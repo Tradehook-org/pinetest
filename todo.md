@@ -382,3 +382,12 @@
 - [x] Add hreflang tags to index.html
 - [x] Support English (en) as primary language
 - [x] Add x-default hreflang tag
+
+
+## Language Filter Toggle
+- [x] Create LanguageFilter component with Pine Script / NinjaScript / All options
+- [x] Add useLanguageFilter hook with localStorage persistence
+- [x] Add language filter to Strategies page
+- [x] Add language filter to History page
+- [x] Show script type icon (Pine Script / NinjaScript) on strategy cards
+- [x] Show counts for each language type

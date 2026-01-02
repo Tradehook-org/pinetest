@@ -10,8 +10,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalLink, Home, Share2, Link2, Eye, Copy, Globe, Lock, Users } from 'lucide-react';
+import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalLink, Home, Share2, Link2, Eye, Copy, Globe, Lock, Users, Code2 } from 'lucide-react';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
+import { LanguageFilter, useLanguageFilter, LanguageFilterValue } from '@/components/LanguageFilter';
 
 export default function Strategies() {
   // SEO: Set canonical URL and page meta
@@ -26,6 +27,7 @@ export default function Strategies() {
   const [newStrategyName, setNewStrategyName] = useState('');
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [shareDialogStrategy, setShareDialogStrategy] = useState<{id: number, name: string, isPublic: number, shareId?: string | null} | null>(null);
+  const [languageFilter, setLanguageFilter] = useLanguageFilter('all');
 
   const { data: strategies, isLoading, refetch } = trpc.strategy.list.useQuery(undefined, {
     enabled: !!user,
@@ -254,18 +256,52 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
       </header>
 
       <div className="container py-6">
+        {/* Language Filter */}
+        <div className="flex items-center justify-between mb-6">
+          <LanguageFilter
+            value={languageFilter}
+            onChange={setLanguageFilter}
+            showCounts={strategies ? {
+              all: strategies.length,
+              pine: strategies.filter(s => !s.scriptType || s.scriptType === 'pine').length,
+              ninjascript: strategies.filter(s => s.scriptType === 'ninjascript').length,
+            } : undefined}
+          />
+          <p className="text-sm text-muted-foreground">
+            {strategies ? (
+              languageFilter === 'all' 
+                ? `${strategies.length} strategies`
+                : `${strategies.filter(s => 
+                    languageFilter === 'pine' 
+                      ? (!s.scriptType || s.scriptType === 'pine')
+                      : s.scriptType === languageFilter
+                  ).length} ${languageFilter === 'pine' ? 'Pine Script' : 'NinjaScript'} strategies`
+            ) : ''}
+          </p>
+        </div>
+
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
           </div>
         ) : strategies && strategies.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {strategies.map((strategy) => (
+            {strategies
+              .filter(s => {
+                if (languageFilter === 'all') return true;
+                if (languageFilter === 'pine') return !s.scriptType || s.scriptType === 'pine';
+                return s.scriptType === languageFilter;
+              })
+              .map((strategy) => (
               <Card key={strategy.id} className="hover:border-primary/50 transition-colors">
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-2">
-                      <FileCode className="w-5 h-5 text-primary" />
+                      {(!strategy.scriptType || strategy.scriptType === 'pine') ? (
+                        <span title="Pine Script"><FileCode className="w-5 h-5 text-primary" /></span>
+                      ) : (
+                        <span title="NinjaScript"><Code2 className="w-5 h-5 text-orange-500" /></span>
+                      )}
                       <CardTitle className="text-lg">{strategy.name}</CardTitle>
                       {strategy.isPublic === 1 ? (
                         <span title="Public"><Globe className="w-4 h-4 text-green-500" /></span>

@@ -38,7 +38,9 @@ import {
   BarChart3,
   Activity,
   GitCompare,
-  X
+  X,
+  FileCode,
+  Code2
 } from 'lucide-react';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 import PerformanceMetrics from '@/components/PerformanceMetrics';
@@ -46,6 +48,7 @@ import EquityChart from '@/components/EquityChart';
 import TradeTable from '@/components/TradeTable';
 import MonthlyHeatmap from '@/components/MonthlyHeatmap';
 import BacktestComparison from '@/components/BacktestComparison';
+import { LanguageFilter, useLanguageFilter } from '@/components/LanguageFilter';
 
 export default function History() {
   // SEO: Set canonical URL and page meta
@@ -64,6 +67,9 @@ export default function History() {
   // Comparison state
   const [selectedForComparison, setSelectedForComparison] = useState<Set<number>>(new Set());
   const [isCompareOpen, setIsCompareOpen] = useState(false);
+  
+  // Language filter state
+  const [languageFilter, setLanguageFilter] = useLanguageFilter('all');
 
   const { data: backtests, isLoading, refetch } = trpc.backtest.list.useQuery(undefined, {
     enabled: !!user,
@@ -272,6 +278,30 @@ export default function History() {
       </header>
 
       <div className="container py-6">
+        {/* Language Filter */}
+        <div className="flex items-center justify-between mb-6">
+          <LanguageFilter
+            value={languageFilter}
+            onChange={setLanguageFilter}
+            showCounts={backtests ? {
+              all: backtests.length,
+              pine: backtests.filter(b => !b.scriptType || b.scriptType === 'pine').length,
+              ninjascript: backtests.filter(b => b.scriptType === 'ninjascript').length,
+            } : undefined}
+          />
+          <p className="text-sm text-muted-foreground">
+            {backtests ? (
+              languageFilter === 'all' 
+                ? `${backtests.length} backtests`
+                : `${backtests.filter(b => 
+                    languageFilter === 'pine' 
+                      ? (!b.scriptType || b.scriptType === 'pine')
+                      : b.scriptType === languageFilter
+                  ).length} ${languageFilter === 'pine' ? 'Pine Script' : 'NinjaScript'} backtests`
+            ) : ''}
+          </p>
+        </div>
+
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
@@ -307,7 +337,13 @@ export default function History() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {backtests.map((backtest) => {
+                    {backtests
+                    .filter(b => {
+                      if (languageFilter === 'all') return true;
+                      if (languageFilter === 'pine') return !b.scriptType || b.scriptType === 'pine';
+                      return b.scriptType === languageFilter;
+                    })
+                    .map((backtest) => {
                       const metrics = backtest.metrics as any;
                       const pnl = metrics?.totalPnl || 0;
                       const roi = metrics?.roi || 0;
