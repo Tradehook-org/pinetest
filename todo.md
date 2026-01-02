@@ -111,3 +111,11 @@
 - [x] Update History page to display saved results with full details
 - [x] Add ability to view detailed results from History page
 - [x] Add delete backtest functionality
+
+## Backtest Comparison Feature
+- [x] Add selection checkboxes to History table
+- [x] Create Compare button that activates when 2+ backtests selected
+- [x] Create BacktestComparison component for side-by-side view
+- [x] Display comparison metrics table (P&L, ROI, Win Rate, Sharpe, etc.)
+- [x] Add comparison bar charts for key metrics (ROI, Win Rate, Sharpe, Max DD)
+- [x] Add summary cards for each backtest

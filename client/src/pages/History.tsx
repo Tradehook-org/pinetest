@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Link } from 'wouter';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { getLoginUrl } from '@/const';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Table,
   TableBody,
@@ -34,18 +35,25 @@ import {
   Eye,
   Trash2,
   BarChart3,
-  Activity
+  Activity,
+  GitCompare,
+  X
 } from 'lucide-react';
 import PerformanceMetrics from '@/components/PerformanceMetrics';
 import EquityChart from '@/components/EquityChart';
 import TradeTable from '@/components/TradeTable';
 import MonthlyHeatmap from '@/components/MonthlyHeatmap';
+import BacktestComparison from '@/components/BacktestComparison';
 
 export default function History() {
   const { user, loading: authLoading } = useAuth();
   const [selectedBacktestId, setSelectedBacktestId] = useState<number | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('results');
+  
+  // Comparison state
+  const [selectedForComparison, setSelectedForComparison] = useState<Set<number>>(new Set());
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
 
   const { data: backtests, isLoading, refetch } = trpc.backtest.list.useQuery(undefined, {
     enabled: !!user,
@@ -62,6 +70,12 @@ export default function History() {
       refetch();
       setIsDetailOpen(false);
       setSelectedBacktestId(null);
+      // Remove from comparison selection if deleted
+      setSelectedForComparison(prev => {
+        const newSet = new Set(prev);
+        if (selectedBacktestId) newSet.delete(selectedBacktestId);
+        return newSet;
+      });
     },
     onError: (error) => {
       toast.error(`Failed to delete: ${error.message}`);
@@ -89,6 +103,40 @@ export default function History() {
       deleteMutation.mutate({ id: backtestId });
     }
   };
+
+  const toggleComparisonSelection = (backtestId: number) => {
+    setSelectedForComparison(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(backtestId)) {
+        newSet.delete(backtestId);
+      } else {
+        if (newSet.size >= 6) {
+          toast.error('Maximum 6 backtests can be compared at once');
+          return prev;
+        }
+        newSet.add(backtestId);
+      }
+      return newSet;
+    });
+  };
+
+  const clearSelection = () => {
+    setSelectedForComparison(new Set());
+  };
+
+  const handleCompare = () => {
+    if (selectedForComparison.size < 2) {
+      toast.error('Select at least 2 backtests to compare');
+      return;
+    }
+    setIsCompareOpen(true);
+  };
+
+  // Get selected backtests for comparison
+  const selectedBacktests = useMemo(() => {
+    if (!backtests) return [];
+    return backtests.filter(bt => selectedForComparison.has(bt.id));
+  }, [backtests, selectedForComparison]);
 
   if (authLoading) {
     return (
@@ -152,36 +200,63 @@ export default function History() {
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
         <div className="container py-4">
-          <div className="flex items-center gap-4">
-            <Link href="/">
-              <button className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors">
-                <Home className="w-5 h-5" />
-              </button>
-            </Link>
-            <div>
-              <h1 className="text-2xl font-bold text-foreground">Backtest History</h1>
-              <p className="text-sm text-muted-foreground">View your past backtest results</p>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <Link href="/">
+                <button className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors">
+                  <Home className="w-5 h-5" />
+                </button>
+              </Link>
+              <div>
+                <h1 className="text-2xl font-bold text-foreground">Backtest History</h1>
+                <p className="text-sm text-muted-foreground">View your past backtest results</p>
+              </div>
+              <nav className="hidden md:flex items-center gap-4 ml-8">
+                <a 
+                  href="https://pinemart.manus.space" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
+                >
+                  PineMart
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <a 
+                  href="https://tradehook.org" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
+                >
+                  TradeHook
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </nav>
             </div>
-            <nav className="hidden md:flex items-center gap-4 ml-8">
-              <a 
-                href="https://pinemart.manus.space" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
-              >
-                PineMart
-                <ExternalLink className="w-3 h-3" />
-              </a>
-              <a 
-                href="https://tradehook.org" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
-              >
-                TradeHook
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </nav>
+            
+            {/* Comparison Controls */}
+            {selectedForComparison.size > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">
+                  {selectedForComparison.size} selected
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={clearSelection}
+                >
+                  <X className="w-4 h-4 mr-1" />
+                  Clear
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleCompare}
+                  disabled={selectedForComparison.size < 2}
+                >
+                  <GitCompare className="w-4 h-4 mr-2" />
+                  Compare ({selectedForComparison.size})
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -193,11 +268,22 @@ export default function History() {
           </div>
         ) : backtests && backtests.length > 0 ? (
           <Card>
-            <CardContent className="pt-6">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-lg">Your Backtests</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  Select backtests to compare performance side-by-side
+                </p>
+              </div>
+            </CardHeader>
+            <CardContent>
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-12">
+                        <span className="sr-only">Select</span>
+                      </TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead>Symbol</TableHead>
                       <TableHead>Period</TableHead>
@@ -217,9 +303,20 @@ export default function History() {
                       const roi = metrics?.roi || 0;
                       const winRate = metrics?.winRate || 0;
                       const totalTrades = backtest.tradesCount || metrics?.totalTrades || 0;
+                      const isSelected = selectedForComparison.has(backtest.id);
                       
                       return (
-                        <TableRow key={backtest.id} className="hover:bg-muted/50">
+                        <TableRow 
+                          key={backtest.id} 
+                          className={`hover:bg-muted/50 ${isSelected ? 'bg-primary/10' : ''}`}
+                        >
+                          <TableCell>
+                            <Checkbox
+                              checked={isSelected}
+                              onCheckedChange={() => toggleComparisonSelection(backtest.id)}
+                              aria-label={`Select backtest ${backtest.id} for comparison`}
+                            />
+                          </TableCell>
                           <TableCell className="font-medium">
                             {new Date(backtest.createdAt).toLocaleDateString()}
                           </TableCell>
@@ -382,6 +479,28 @@ export default function History() {
             <div className="text-center py-8 text-muted-foreground">
               <p>Failed to load backtest details.</p>
             </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Comparison Modal */}
+      <Dialog open={isCompareOpen} onOpenChange={setIsCompareOpen}>
+        <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <GitCompare className="w-5 h-5" />
+              Compare Backtests
+              <span className="text-muted-foreground font-normal text-sm ml-2">
+                {selectedForComparison.size} backtests selected
+              </span>
+            </DialogTitle>
+            <DialogDescription>
+              Compare performance metrics, returns, and risk measures side-by-side.
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedBacktests.length > 0 && (
+            <BacktestComparison backtests={selectedBacktests} />
           )}
         </DialogContent>
       </Dialog>
