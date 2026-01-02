@@ -119,3 +119,11 @@
 - [x] Display comparison metrics table (P&L, ROI, Win Rate, Sharpe, etc.)
 - [x] Add comparison bar charts for key metrics (ROI, Win Rate, Sharpe, Max DD)
 - [x] Add summary cards for each backtest
+
+## Real Market Data Integration
+- [x] Create market data service using Yahoo Finance API (via Manus Data API)
+- [x] Map futures symbols (ES, NQ, CL, GC) to ETF proxies (SPY, QQQ, USO, GLD)
+- [x] Implement OHLCV data fetching for backtesting
+- [x] Add data caching to reduce API calls
+- [x] Update backtest engine to use real market data
+- [x] Handle API errors gracefully with fallback to sample data
