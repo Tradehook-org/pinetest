@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalLink, Home, Share2, Link2, Eye, Copy, Globe, Lock, Users, Code2 } from 'lucide-react';
+import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalLink, Home, Share2, Link2, Eye, Copy, Globe, Lock, Users, Code2, Search } from 'lucide-react';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 import { LanguageFilter, useLanguageFilter, LanguageFilterValue } from '@/components/LanguageFilter';
 import { SortSelector, useSortPreference, SortOption } from '@/components/SortSelector';
@@ -30,6 +30,7 @@ export default function Strategies() {
   const [shareDialogStrategy, setShareDialogStrategy] = useState<{id: number, name: string, isPublic: number, shareId?: string | null} | null>(null);
   const [languageFilter, setLanguageFilter] = useLanguageFilter('all');
   const [sortBy, setSortBy] = useSortPreference('recent');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const { data: strategies, isLoading, refetch } = trpc.strategy.list.useQuery(undefined, {
     enabled: !!user,
@@ -259,21 +260,32 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
 
       <div className="container py-6">
         {/* Filter and Sort Controls */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-            <LanguageFilter
-              value={languageFilter}
-              onChange={setLanguageFilter}
-              showCounts={strategies ? {
-                all: strategies.length,
-                pine: strategies.filter(s => !s.scriptType || s.scriptType === 'pine').length,
-                ninjascript: strategies.filter(s => s.scriptType === 'ninjascript').length,
-              } : undefined}
-            />
-            <SortSelector
-              value={sortBy}
-              onChange={setSortBy}
-            />
+        <div className="flex flex-col gap-4 mb-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+              <LanguageFilter
+                value={languageFilter}
+                onChange={setLanguageFilter}
+                showCounts={strategies ? {
+                  all: strategies.length,
+                  pine: strategies.filter(s => !s.scriptType || s.scriptType === 'pine').length,
+                  ninjascript: strategies.filter(s => s.scriptType === 'ninjascript').length,
+                } : undefined}
+              />
+              <SortSelector
+                value={sortBy}
+                onChange={setSortBy}
+              />
+            </div>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                placeholder="Search strategies..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 w-64"
+              />
+            </div>
           </div>
           <p className="text-sm text-muted-foreground">
             {strategies ? (
@@ -285,6 +297,7 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
                       : s.scriptType === languageFilter
                   ).length} ${languageFilter === 'pine' ? 'Pine Script' : 'NinjaScript'} strategies`
             ) : ''}
+            {searchQuery && ` matching "${searchQuery}"`}
           </p>
         </div>
 
@@ -296,9 +309,19 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {strategies
               .filter(s => {
-                if (languageFilter === 'all') return true;
-                if (languageFilter === 'pine') return !s.scriptType || s.scriptType === 'pine';
-                return s.scriptType === languageFilter;
+                // Language filter
+                if (languageFilter !== 'all') {
+                  if (languageFilter === 'pine' && s.scriptType && s.scriptType !== 'pine') return false;
+                  if (languageFilter === 'ninjascript' && s.scriptType !== 'ninjascript') return false;
+                }
+                // Search filter
+                if (searchQuery.trim()) {
+                  const query = searchQuery.toLowerCase();
+                  const nameMatch = s.name.toLowerCase().includes(query);
+                  const descMatch = s.description?.toLowerCase().includes(query);
+                  if (!nameMatch && !descMatch) return false;
+                }
+                return true;
               })
               .sort((a, b) => {
                 switch (sortBy) {

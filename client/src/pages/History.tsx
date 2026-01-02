@@ -40,7 +40,8 @@ import {
   GitCompare,
   X,
   FileCode,
-  Code2
+  Code2,
+  Search
 } from 'lucide-react';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 import PerformanceMetrics from '@/components/PerformanceMetrics';
@@ -49,6 +50,8 @@ import TradeTable from '@/components/TradeTable';
 import MonthlyHeatmap from '@/components/MonthlyHeatmap';
 import BacktestComparison from '@/components/BacktestComparison';
 import { LanguageFilter, useLanguageFilter } from '@/components/LanguageFilter';
+import { HistorySortSelector, useHistorySortPreference } from '@/components/HistorySortSelector';
+import { Input } from '@/components/ui/input';
 
 export default function History() {
   // SEO: Set canonical URL and page meta
@@ -70,6 +73,8 @@ export default function History() {
   
   // Language filter state
   const [languageFilter, setLanguageFilter] = useLanguageFilter('all');
+  const [sortBy, setSortBy] = useHistorySortPreference('date');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const { data: backtests, isLoading, refetch } = trpc.backtest.list.useQuery(undefined, {
     enabled: !!user,
@@ -278,17 +283,34 @@ export default function History() {
       </header>
 
       <div className="container py-6">
-        {/* Language Filter */}
-        <div className="flex items-center justify-between mb-6">
-          <LanguageFilter
-            value={languageFilter}
-            onChange={setLanguageFilter}
-            showCounts={backtests ? {
-              all: backtests.length,
-              pine: backtests.filter(b => !b.scriptType || b.scriptType === 'pine').length,
-              ninjascript: backtests.filter(b => b.scriptType === 'ninjascript').length,
-            } : undefined}
-          />
+        {/* Filter and Sort Controls */}
+        <div className="flex flex-col gap-4 mb-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+              <LanguageFilter
+                value={languageFilter}
+                onChange={setLanguageFilter}
+                showCounts={backtests ? {
+                  all: backtests.length,
+                  pine: backtests.filter(b => !b.scriptType || b.scriptType === 'pine').length,
+                  ninjascript: backtests.filter(b => b.scriptType === 'ninjascript').length,
+                } : undefined}
+              />
+              <HistorySortSelector
+                value={sortBy}
+                onChange={setSortBy}
+              />
+            </div>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                placeholder="Search by symbol or strategy..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 w-64"
+              />
+            </div>
+          </div>
           <p className="text-sm text-muted-foreground">
             {backtests ? (
               languageFilter === 'all' 
@@ -299,6 +321,7 @@ export default function History() {
                       : b.scriptType === languageFilter
                   ).length} ${languageFilter === 'pine' ? 'Pine Script' : 'NinjaScript'} backtests`
             ) : ''}
+            {searchQuery && ` matching "${searchQuery}"`}
           </p>
         </div>
 
@@ -339,9 +362,34 @@ export default function History() {
                   <TableBody>
                     {backtests
                     .filter(b => {
-                      if (languageFilter === 'all') return true;
-                      if (languageFilter === 'pine') return !b.scriptType || b.scriptType === 'pine';
-                      return b.scriptType === languageFilter;
+                      // Language filter
+                      if (languageFilter !== 'all') {
+                        if (languageFilter === 'pine' && b.scriptType && b.scriptType !== 'pine') return false;
+                        if (languageFilter === 'ninjascript' && b.scriptType !== 'ninjascript') return false;
+                      }
+                      // Search filter
+                      if (searchQuery.trim()) {
+                        const query = searchQuery.toLowerCase();
+                        const symbolMatch = b.symbol.toLowerCase().includes(query);
+                        if (!symbolMatch) return false;
+                      }
+                      return true;
+                    })
+                    .sort((a, b) => {
+                      const metricsA = a.metrics as any;
+                      const metricsB = b.metrics as any;
+                      switch (sortBy) {
+                        case 'date':
+                          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+                        case 'roi':
+                          return (metricsB?.roi || 0) - (metricsA?.roi || 0);
+                        case 'pnl':
+                          return (metricsB?.totalPnl || 0) - (metricsA?.totalPnl || 0);
+                        case 'strategy':
+                          return b.symbol.localeCompare(a.symbol);
+                        default:
+                          return 0;
+                      }
                     })
                     .map((backtest) => {
                       const metrics = backtest.metrics as any;

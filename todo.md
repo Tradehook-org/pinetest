@@ -397,3 +397,8 @@
 - [x] Create SortSelector component
 - [x] Implement sorting logic in Strategies page
 - [x] Persist sort preference in localStorage
+- [x] Add sorting to Discover page (Most Recent / Most Popular / Name)
+- [x] Add sorting to History page (Date / ROI / P&L / Symbol)
+- [x] Add search/filter by name to Strategies page
+- [x] Add search/filter by name to Discover page
+- [x] Add search/filter by name to History page

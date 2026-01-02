@@ -742,6 +742,7 @@ export const appRouter = router({
           cloneCount: strategies.cloneCount,
           createdAt: strategies.createdAt,
           userId: strategies.userId,
+          scriptType: strategies.scriptType,
         })
           .from(strategies)
           .where(eq(strategies.isPublic, 1))
