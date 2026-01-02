@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'wouter';
 import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import { trpc } from '@/lib/trpc';
@@ -55,6 +55,7 @@ import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/Pagination';
 import { AdvancedFilters, AdvancedFiltersState, defaultFilters, applyAdvancedFilters } from '@/components/AdvancedFilters';
 import { BulkActions, exportToJson, exportToCsv } from '@/components/BulkActions';
+import { FilterPresets } from '@/components/FilterPresets';
 
 export default function History() {
   // SEO: Set canonical URL and page meta
@@ -164,6 +165,76 @@ export default function History() {
     if (!backtests) return [];
     return backtests.filter(bt => selectedForComparison.has(bt.id));
   }, [backtests, selectedForComparison]);
+
+  // Get current filtered backtest IDs for Select All
+  const getFilteredBacktestIds = () => {
+    if (!backtests) return [];
+    return applyAdvancedFilters(
+      backtests.filter(b => {
+        if (languageFilter !== 'all') {
+          if (languageFilter === 'pine' && b.scriptType && b.scriptType !== 'pine') return false;
+          if (languageFilter === 'ninjascript' && b.scriptType !== 'ninjascript') return false;
+        }
+        if (searchQuery.trim()) {
+          const query = searchQuery.toLowerCase();
+          const symbolMatch = b.symbol.toLowerCase().includes(query);
+          if (!symbolMatch) return false;
+        }
+        return true;
+      }),
+      advancedFilters
+    ).map(b => b.id);
+  };
+
+  const handleSelectAll = () => {
+    const filteredIds = getFilteredBacktestIds();
+    const allSelected = filteredIds.every(id => selectedForComparison.has(id));
+    if (allSelected) {
+      setSelectedForComparison(new Set());
+    } else {
+      // Limit to 6 for comparison
+      const idsToSelect = filteredIds.slice(0, 6);
+      setSelectedForComparison(new Set(idsToSelect));
+      if (filteredIds.length > 6) {
+        toast.info('Selected first 6 backtests (maximum for comparison)');
+      }
+    }
+  };
+
+  const isAllSelected = () => {
+    const filteredIds = getFilteredBacktestIds();
+    const selectableIds = filteredIds.slice(0, 6);
+    return selectableIds.length > 0 && selectableIds.every(id => selectedForComparison.has(id));
+  };
+
+  const isSomeSelected = () => {
+    const filteredIds = getFilteredBacktestIds();
+    return filteredIds.some(id => selectedForComparison.has(id)) && !isAllSelected();
+  };
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'a' && !e.shiftKey) {
+        if (document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+          e.preventDefault();
+          handleSelectAll();
+        }
+      }
+      if (e.key === 'Delete' && selectedForComparison.size > 0) {
+        if (document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+          e.preventDefault();
+          handleBulkDelete();
+        }
+      }
+      if (e.key === 'Escape' && selectedForComparison.size > 0) {
+        setSelectedForComparison(new Set());
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedForComparison, backtests, languageFilter, searchQuery, advancedFilters]);
 
   // Bulk actions state
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
@@ -370,10 +441,16 @@ export default function History() {
               />
             </div>
           </div>
-          <AdvancedFilters
-            filters={advancedFilters}
-            onFiltersChange={setAdvancedFilters}
-          />
+          <div className="flex flex-wrap items-center gap-4">
+            <AdvancedFilters
+              filters={advancedFilters}
+              onFiltersChange={setAdvancedFilters}
+            />
+            <FilterPresets
+              currentFilters={advancedFilters}
+              onApplyPreset={setAdvancedFilters}
+            />
+          </div>
           <p className="text-sm text-muted-foreground">
             {backtests ? (
               languageFilter === 'all' 
@@ -423,7 +500,15 @@ export default function History() {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-12">
-                        <span className="sr-only">Select</span>
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            checked={isAllSelected()}
+                            onCheckedChange={handleSelectAll}
+                            aria-label="Select all backtests"
+                            className="data-[state=indeterminate]:bg-primary data-[state=indeterminate]:border-primary"
+                            {...(isSomeSelected() ? { 'data-state': 'indeterminate' } : {})}
+                          />
+                        </div>
                       </TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead>Symbol</TableHead>

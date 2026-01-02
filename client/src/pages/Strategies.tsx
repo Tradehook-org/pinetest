@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'wouter';
 import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import { trpc } from '@/lib/trpc';
@@ -111,6 +111,76 @@ export default function Strategies() {
       return next;
     });
   };
+
+  // Get current filtered strategies for Select All
+  const getFilteredStrategyIds = () => {
+    if (!strategies) return [];
+    return strategies
+      .filter(s => {
+        if (languageFilter !== 'all') {
+          if (languageFilter === 'pine' && s.scriptType && s.scriptType !== 'pine') return false;
+          if (languageFilter === 'ninjascript' && s.scriptType !== 'ninjascript') return false;
+        }
+        if (searchQuery.trim()) {
+          const query = searchQuery.toLowerCase();
+          const nameMatch = s.name.toLowerCase().includes(query);
+          const descMatch = s.description?.toLowerCase().includes(query);
+          if (!nameMatch && !descMatch) return false;
+        }
+        return true;
+      })
+      .map(s => s.id);
+  };
+
+  const handleSelectAll = () => {
+    const filteredIds = getFilteredStrategyIds();
+    const allSelected = filteredIds.every(id => selectedStrategies.has(id));
+    if (allSelected) {
+      // Deselect all
+      setSelectedStrategies(new Set());
+    } else {
+      // Select all filtered
+      setSelectedStrategies(new Set(filteredIds));
+    }
+  };
+
+  const isAllSelected = () => {
+    const filteredIds = getFilteredStrategyIds();
+    return filteredIds.length > 0 && filteredIds.every(id => selectedStrategies.has(id));
+  };
+
+  const isSomeSelected = () => {
+    const filteredIds = getFilteredStrategyIds();
+    return filteredIds.some(id => selectedStrategies.has(id)) && !isAllSelected();
+  };
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+A or Cmd+A to select all
+      if ((e.ctrlKey || e.metaKey) && e.key === 'a' && !e.shiftKey) {
+        // Only if not in an input field
+        if (document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+          e.preventDefault();
+          handleSelectAll();
+        }
+      }
+      // Delete key for bulk delete
+      if (e.key === 'Delete' && selectedStrategies.size > 0) {
+        if (document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+          e.preventDefault();
+          handleBulkDelete();
+        }
+      }
+      // Escape to clear selection
+      if (e.key === 'Escape' && selectedStrategies.size > 0) {
+        setSelectedStrategies(new Set());
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedStrategies, strategies, languageFilter, searchQuery]);
 
   const handleBulkDelete = async () => {
     if (selectedStrategies.size === 0) return;
@@ -375,6 +445,20 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
           </div>
         ) : strategies && strategies.length > 0 ? (
           <>
+          {/* Select All Row */}
+          <div className="flex items-center gap-3 mb-4 p-2 bg-muted/30 rounded-lg">
+            <Checkbox
+              checked={isAllSelected()}
+              onCheckedChange={handleSelectAll}
+              aria-label="Select all strategies"
+              className="data-[state=indeterminate]:bg-primary data-[state=indeterminate]:border-primary"
+              {...(isSomeSelected() ? { 'data-state': 'indeterminate' } : {})}
+            />
+            <span className="text-sm text-muted-foreground">
+              {isAllSelected() ? 'Deselect all' : 'Select all'}
+              <span className="ml-2 text-xs opacity-70">(Ctrl+A)</span>
+            </span>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {(() => {
               const filteredStrategies = strategies

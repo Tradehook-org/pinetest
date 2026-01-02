@@ -422,3 +422,21 @@
 - [x] Add bulk export for strategies (JSON/CSV)
 - [x] Add bulk delete for backtests on History page
 - [x] Add bulk export for backtests (JSON/CSV)
+
+## Select All & Keyboard Shortcuts
+- [x] Add Select All checkbox to Strategies page
+- [x] Add Select All checkbox to History page
+- [x] Add Ctrl+A keyboard shortcut for select all
+- [x] Add Delete key shortcut for bulk delete
+- [x] Add Escape key to clear selection
+
+## Filter Presets (History Page)
+- [x] Create FilterPresets component
+- [x] Add "Profitable trades only" preset (ROI > 0)
+- [x] Add "Last 30 days" preset
+- [x] Add "Last 7 days" preset
+- [x] Add "High performers" preset (ROI > 10%, Win Rate > 50%)
+- [x] Add "Big winners" preset (ROI > 25%)
+- [x] Add "Losses only" preset (ROI < 0)
+- [x] Add save custom preset functionality
+- [x] Persist presets in localStorage
