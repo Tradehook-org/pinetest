@@ -14,6 +14,9 @@ import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalL
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 import { LanguageFilter, useLanguageFilter, LanguageFilterValue } from '@/components/LanguageFilter';
 import { SortSelector, useSortPreference, SortOption } from '@/components/SortSelector';
+import { Pagination, usePagination } from '@/components/Pagination';
+import { BulkActions, exportToJson, exportToCsv } from '@/components/BulkActions';
+import { Checkbox } from '@/components/ui/checkbox';
 
 export default function Strategies() {
   // SEO: Set canonical URL and page meta
@@ -31,6 +34,9 @@ export default function Strategies() {
   const [languageFilter, setLanguageFilter] = useLanguageFilter('all');
   const [sortBy, setSortBy] = useSortPreference('recent');
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(12);
+  const [selectedStrategies, setSelectedStrategies] = useState<Set<number>>(new Set());
 
   const { data: strategies, isLoading, refetch } = trpc.strategy.list.useQuery(undefined, {
     enabled: !!user,
@@ -90,6 +96,53 @@ export default function Strategies() {
       toast.error(error.message);
     },
   });
+
+  // Bulk actions state
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
+  const toggleStrategySelection = (id: number) => {
+    setSelectedStrategies(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedStrategies.size === 0) return;
+    setIsBulkDeleting(true);
+    try {
+      const ids = Array.from(selectedStrategies);
+      for (const id of ids) {
+        await deleteMutation.mutateAsync({ id });
+      }
+      toast.success(`Deleted ${selectedStrategies.size} strategies`);
+      setSelectedStrategies(new Set());
+      refetch();
+    } catch (error) {
+      toast.error('Failed to delete some strategies');
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
+
+  const handleBulkExportJson = () => {
+    if (!strategies) return;
+    const selected = strategies.filter(s => selectedStrategies.has(s.id));
+    exportToJson(selected, `strategies-${new Date().toISOString().split('T')[0]}`);
+    toast.success(`Exported ${selected.length} strategies as JSON`);
+  };
+
+  const handleBulkExportCsv = () => {
+    if (!strategies) return;
+    const selected = strategies.filter(s => selectedStrategies.has(s.id));
+    exportToCsv(selected, `strategies-${new Date().toISOString().split('T')[0]}`);
+    toast.success(`Exported ${selected.length} strategies as CSV`);
+  };
 
   const handleCreateStrategy = () => {
     if (!newStrategyName.trim()) {
@@ -301,45 +354,69 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
           </p>
         </div>
 
+        {/* Bulk Actions Bar */}
+        {selectedStrategies.size > 0 && (
+          <div className="mb-4">
+            <BulkActions
+              selectedCount={selectedStrategies.size}
+              onDelete={handleBulkDelete}
+              onExportJson={handleBulkExportJson}
+              onExportCsv={handleBulkExportCsv}
+              onClearSelection={() => setSelectedStrategies(new Set())}
+              isDeleting={isBulkDeleting}
+              itemType="strategies"
+            />
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
           </div>
         ) : strategies && strategies.length > 0 ? (
+          <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {strategies
-              .filter(s => {
-                // Language filter
-                if (languageFilter !== 'all') {
-                  if (languageFilter === 'pine' && s.scriptType && s.scriptType !== 'pine') return false;
-                  if (languageFilter === 'ninjascript' && s.scriptType !== 'ninjascript') return false;
-                }
-                // Search filter
-                if (searchQuery.trim()) {
-                  const query = searchQuery.toLowerCase();
-                  const nameMatch = s.name.toLowerCase().includes(query);
-                  const descMatch = s.description?.toLowerCase().includes(query);
-                  if (!nameMatch && !descMatch) return false;
-                }
-                return true;
-              })
-              .sort((a, b) => {
-                switch (sortBy) {
-                  case 'recent':
-                    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-                  case 'popular':
-                    return (b.viewCount || 0) - (a.viewCount || 0);
-                  case 'name':
-                    return a.name.localeCompare(b.name);
-                  default:
-                    return 0;
-                }
-              })
-              .map((strategy) => (
-              <Card key={strategy.id} className="hover:border-primary/50 transition-colors">
+            {(() => {
+              const filteredStrategies = strategies
+                .filter(s => {
+                  // Language filter
+                  if (languageFilter !== 'all') {
+                    if (languageFilter === 'pine' && s.scriptType && s.scriptType !== 'pine') return false;
+                    if (languageFilter === 'ninjascript' && s.scriptType !== 'ninjascript') return false;
+                  }
+                  // Search filter
+                  if (searchQuery.trim()) {
+                    const query = searchQuery.toLowerCase();
+                    const nameMatch = s.name.toLowerCase().includes(query);
+                    const descMatch = s.description?.toLowerCase().includes(query);
+                    if (!nameMatch && !descMatch) return false;
+                  }
+                  return true;
+                })
+                .sort((a, b) => {
+                  switch (sortBy) {
+                    case 'recent':
+                      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+                    case 'popular':
+                      return (b.viewCount || 0) - (a.viewCount || 0);
+                    case 'name':
+                      return a.name.localeCompare(b.name);
+                    default:
+                      return 0;
+                  }
+                });
+              const totalPages = Math.ceil(filteredStrategies.length / itemsPerPage);
+              const paginatedStrategies = filteredStrategies.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+              return paginatedStrategies.map((strategy) => (
+              <Card key={strategy.id} className={`hover:border-primary/50 transition-colors ${selectedStrategies.has(strategy.id) ? 'border-primary bg-primary/5' : ''}`}>
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-2">
+                      <Checkbox
+                        checked={selectedStrategies.has(strategy.id)}
+                        onCheckedChange={() => toggleStrategySelection(strategy.id)}
+                        aria-label={`Select ${strategy.name}`}
+                      />
                       {(!strategy.scriptType || strategy.scriptType === 'pine') ? (
                         <span title="Pine Script"><FileCode className="w-5 h-5 text-primary" /></span>
                       ) : (
@@ -404,8 +481,37 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
                   </div>
                 </CardContent>
               </Card>
-            ))}
+            ));
+            })()}
           </div>
+          {strategies && (() => {
+            const filteredStrategies = strategies.filter(s => {
+              if (languageFilter !== 'all') {
+                if (languageFilter === 'pine' && s.scriptType && s.scriptType !== 'pine') return false;
+                if (languageFilter === 'ninjascript' && s.scriptType !== 'ninjascript') return false;
+              }
+              if (searchQuery.trim()) {
+                const query = searchQuery.toLowerCase();
+                const nameMatch = s.name.toLowerCase().includes(query);
+                const descMatch = s.description?.toLowerCase().includes(query);
+                if (!nameMatch && !descMatch) return false;
+              }
+              return true;
+            });
+            const totalPages = Math.ceil(filteredStrategies.length / itemsPerPage);
+            return filteredStrategies.length > itemsPerPage && (
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={filteredStrategies.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={(n) => { setItemsPerPage(n); setCurrentPage(1); }}
+                className="mt-6"
+              />
+            );
+          })()}
+          </>
         ) : (
           <Card className="max-w-md mx-auto">
             <CardHeader className="text-center">

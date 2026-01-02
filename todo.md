@@ -402,3 +402,23 @@
 - [x] Add search/filter by name to Strategies page
 - [x] Add search/filter by name to Discover page
 - [x] Add search/filter by name to History page
+## Pagination
+- [x] Create reusable Pagination component
+- [x] Add pagination to Strategies page
+- [x] Add pagination to Discover page
+- [x] Add pagination to History page
+
+## Advanced Filters (History Page)
+- [x] Add date range filter (start/end date pickers)
+- [x] Add ROI threshold filter (min/max ROI)
+- [x] Add P&L threshold filter (min/max P&L)
+- [x] Add win rate filter (min win rate)
+- [x] Create collapsible advanced filters panel
+
+## Bulk Actions
+- [x] Create BulkActions component with delete/export functionality
+- [x] Add multi-select checkboxes to Strategies page
+- [x] Add bulk delete for strategies
+- [x] Add bulk export for strategies (JSON/CSV)
+- [x] Add bulk delete for backtests on History page
+- [x] Add bulk export for backtests (JSON/CSV)

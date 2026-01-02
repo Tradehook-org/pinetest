@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { useState, useMemo } from 'react';
 import { SortSelector, useSortPreference, SortOption } from '@/components/SortSelector';
 import { LanguageFilter, useLanguageFilter } from '@/components/LanguageFilter';
+import { Pagination } from '@/components/Pagination';
 
 export default function Discover() {
   // SEO: Set canonical URL and page meta
@@ -22,6 +23,8 @@ export default function Discover() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useSortPreference('popular');
   const [languageFilter, setLanguageFilter] = useLanguageFilter('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(12);
   
   const { data: strategies, isLoading } = trpc.strategy.listPublic.useQuery({
     limit: 50,
@@ -153,8 +156,11 @@ export default function Discover() {
             <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
           </div>
         ) : filteredAndSortedStrategies && filteredAndSortedStrategies.length > 0 ? (
+          <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredAndSortedStrategies.map((strategy) => (
+            {filteredAndSortedStrategies
+              .slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
+              .map((strategy) => (
               <Link key={strategy.id} href={`/strategy/${strategy.shareId}`}>
                 <Card className="hover:border-primary/50 transition-colors cursor-pointer h-full">
                   <CardHeader className="pb-3">
@@ -197,6 +203,18 @@ export default function Discover() {
               </Link>
             ))}
           </div>
+          {filteredAndSortedStrategies.length > itemsPerPage && (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={Math.ceil(filteredAndSortedStrategies.length / itemsPerPage)}
+              totalItems={filteredAndSortedStrategies.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={(n) => { setItemsPerPage(n); setCurrentPage(1); }}
+              className="mt-6"
+            />
+          )}
+          </>
         ) : (
           <Card className="max-w-md mx-auto">
             <CardHeader className="text-center">

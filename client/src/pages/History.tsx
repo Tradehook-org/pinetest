@@ -52,6 +52,9 @@ import BacktestComparison from '@/components/BacktestComparison';
 import { LanguageFilter, useLanguageFilter } from '@/components/LanguageFilter';
 import { HistorySortSelector, useHistorySortPreference } from '@/components/HistorySortSelector';
 import { Input } from '@/components/ui/input';
+import { Pagination } from '@/components/Pagination';
+import { AdvancedFilters, AdvancedFiltersState, defaultFilters, applyAdvancedFilters } from '@/components/AdvancedFilters';
+import { BulkActions, exportToJson, exportToCsv } from '@/components/BulkActions';
 
 export default function History() {
   // SEO: Set canonical URL and page meta
@@ -75,6 +78,9 @@ export default function History() {
   const [languageFilter, setLanguageFilter] = useLanguageFilter('all');
   const [sortBy, setSortBy] = useHistorySortPreference('date');
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [advancedFilters, setAdvancedFilters] = useState<AdvancedFiltersState>(defaultFilters);
 
   const { data: backtests, isLoading, refetch } = trpc.backtest.list.useQuery(undefined, {
     enabled: !!user,
@@ -158,6 +164,59 @@ export default function History() {
     if (!backtests) return [];
     return backtests.filter(bt => selectedForComparison.has(bt.id));
   }, [backtests, selectedForComparison]);
+
+  // Bulk actions state
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
+  const handleBulkDelete = async () => {
+    if (selectedForComparison.size === 0) return;
+    setIsBulkDeleting(true);
+    try {
+      const ids = Array.from(selectedForComparison);
+      for (const id of ids) {
+        await deleteMutation.mutateAsync({ id });
+      }
+      toast.success(`Deleted ${selectedForComparison.size} backtests`);
+      setSelectedForComparison(new Set());
+      refetch();
+    } catch (error) {
+      toast.error('Failed to delete some backtests');
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
+
+  const handleBulkExportJson = () => {
+    if (!backtests) return;
+    const selected = backtests.filter(b => selectedForComparison.has(b.id));
+    exportToJson(selected, `backtests-${new Date().toISOString().split('T')[0]}`);
+    toast.success(`Exported ${selected.length} backtests as JSON`);
+  };
+
+  const handleBulkExportCsv = () => {
+    if (!backtests) return;
+    const selected = backtests.filter(b => selectedForComparison.has(b.id));
+    // Flatten metrics for CSV export
+    const flattenedData = selected.map(b => {
+      const metrics = b.metrics as any;
+      return {
+        id: b.id,
+        symbol: b.symbol,
+        startDate: b.startDate,
+        endDate: b.endDate,
+        initialCapital: b.initialCapital,
+        tradesCount: b.tradesCount,
+        createdAt: b.createdAt,
+        roi: metrics?.roi,
+        totalPnl: metrics?.totalPnl,
+        winRate: metrics?.winRate,
+        profitFactor: metrics?.profitFactor,
+        maxDrawdown: metrics?.maxDrawdown,
+      };
+    });
+    exportToCsv(flattenedData, `backtests-${new Date().toISOString().split('T')[0]}`);
+    toast.success(`Exported ${selected.length} backtests as CSV`);
+  };
 
   if (authLoading) {
     return (
@@ -311,6 +370,10 @@ export default function History() {
               />
             </div>
           </div>
+          <AdvancedFilters
+            filters={advancedFilters}
+            onFiltersChange={setAdvancedFilters}
+          />
           <p className="text-sm text-muted-foreground">
             {backtests ? (
               languageFilter === 'all' 
@@ -324,6 +387,21 @@ export default function History() {
             {searchQuery && ` matching "${searchQuery}"`}
           </p>
         </div>
+
+        {/* Bulk Actions Bar */}
+        {selectedForComparison.size > 0 && (
+          <div className="mb-4">
+            <BulkActions
+              selectedCount={selectedForComparison.size}
+              onDelete={handleBulkDelete}
+              onExportJson={handleBulkExportJson}
+              onExportCsv={handleBulkExportCsv}
+              onClearSelection={() => setSelectedForComparison(new Set())}
+              isDeleting={isBulkDeleting}
+              itemType="backtests"
+            />
+          </div>
+        )}
 
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
@@ -360,38 +438,42 @@ export default function History() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {backtests
-                    .filter(b => {
-                      // Language filter
-                      if (languageFilter !== 'all') {
-                        if (languageFilter === 'pine' && b.scriptType && b.scriptType !== 'pine') return false;
-                        if (languageFilter === 'ninjascript' && b.scriptType !== 'ninjascript') return false;
-                      }
-                      // Search filter
-                      if (searchQuery.trim()) {
-                        const query = searchQuery.toLowerCase();
-                        const symbolMatch = b.symbol.toLowerCase().includes(query);
-                        if (!symbolMatch) return false;
-                      }
-                      return true;
-                    })
-                    .sort((a, b) => {
-                      const metricsA = a.metrics as any;
-                      const metricsB = b.metrics as any;
-                      switch (sortBy) {
-                        case 'date':
-                          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-                        case 'roi':
-                          return (metricsB?.roi || 0) - (metricsA?.roi || 0);
-                        case 'pnl':
-                          return (metricsB?.totalPnl || 0) - (metricsA?.totalPnl || 0);
-                        case 'strategy':
-                          return b.symbol.localeCompare(a.symbol);
-                        default:
-                          return 0;
-                      }
-                    })
-                    .map((backtest) => {
+                    {(() => {
+                      const filteredBacktests = applyAdvancedFilters(
+                        backtests.filter(b => {
+                          // Language filter
+                          if (languageFilter !== 'all') {
+                            if (languageFilter === 'pine' && b.scriptType && b.scriptType !== 'pine') return false;
+                            if (languageFilter === 'ninjascript' && b.scriptType !== 'ninjascript') return false;
+                          }
+                          // Search filter
+                          if (searchQuery.trim()) {
+                            const query = searchQuery.toLowerCase();
+                            const symbolMatch = b.symbol.toLowerCase().includes(query);
+                            if (!symbolMatch) return false;
+                          }
+                          return true;
+                        }),
+                        advancedFilters
+                      )
+                        .sort((a, b) => {
+                          const metricsA = a.metrics as any;
+                          const metricsB = b.metrics as any;
+                          switch (sortBy) {
+                            case 'date':
+                              return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+                            case 'roi':
+                              return (metricsB?.roi || 0) - (metricsA?.roi || 0);
+                            case 'pnl':
+                              return (metricsB?.totalPnl || 0) - (metricsA?.totalPnl || 0);
+                            case 'strategy':
+                              return b.symbol.localeCompare(a.symbol);
+                            default:
+                              return 0;
+                          }
+                        });
+                      const paginatedBacktests = filteredBacktests.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+                      return paginatedBacktests.map((backtest) => {
                       const metrics = backtest.metrics as any;
                       const pnl = metrics?.totalPnl || 0;
                       const roi = metrics?.roi || 0;
@@ -472,10 +554,39 @@ export default function History() {
                           </TableCell>
                         </TableRow>
                       );
-                    })}
+                    });
+                    })()}
                   </TableBody>
                 </Table>
               </div>
+              {(() => {
+                const filteredBacktests = applyAdvancedFilters(
+                  backtests.filter(b => {
+                    if (languageFilter !== 'all') {
+                      if (languageFilter === 'pine' && b.scriptType && b.scriptType !== 'pine') return false;
+                      if (languageFilter === 'ninjascript' && b.scriptType !== 'ninjascript') return false;
+                    }
+                    if (searchQuery.trim()) {
+                      const query = searchQuery.toLowerCase();
+                      const symbolMatch = b.symbol.toLowerCase().includes(query);
+                      if (!symbolMatch) return false;
+                    }
+                    return true;
+                  }),
+                  advancedFilters
+                );
+                return filteredBacktests.length > itemsPerPage && (
+                  <Pagination
+                    currentPage={currentPage}
+                    totalPages={Math.ceil(filteredBacktests.length / itemsPerPage)}
+                    totalItems={filteredBacktests.length}
+                    itemsPerPage={itemsPerPage}
+                    onPageChange={setCurrentPage}
+                    onItemsPerPageChange={(n) => { setItemsPerPage(n); setCurrentPage(1); }}
+                    className="mt-4"
+                  />
+                );
+              })()}
             </CardContent>
           </Card>
         ) : (
