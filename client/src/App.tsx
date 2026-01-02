@@ -15,6 +15,7 @@ import NinjaTrader from "./pages/NinjaTrader";
 import TradingView from "./pages/TradingView";
 import GettingStarted from "./pages/GettingStarted";
 import Resources from "./pages/Resources";
+import ScheduledBacktests from "./pages/ScheduledBacktests";
 
 function Router() {
   return (
@@ -30,6 +31,7 @@ function Router() {
       <Route path={"/tradingview"} component={TradingView} />
       <Route path={"/getting-started"} component={GettingStarted} />
       <Route path={"/resources"} component={Resources} />
+      <Route path={"/scheduled"} component={ScheduledBacktests} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

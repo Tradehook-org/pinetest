@@ -31,6 +31,8 @@ export const strategies = mysqlTable("strategies", {
   shareId: varchar("shareId", { length: 32 }).unique(),  // Unique share ID for public links
   viewCount: int("viewCount").default(0).notNull(),       // Track how many times strategy was viewed
   cloneCount: int("cloneCount").default(0).notNull(),     // Track how many times strategy was cloned
+  sortOrder: int("sortOrder").default(0).notNull(),       // For drag-and-drop reordering
+  tags: json("tags").$type<string[]>(),                   // Tags for categorization
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -123,3 +125,31 @@ export const deployments = mysqlTable("deployments", {
 
 export type Deployment = typeof deployments.$inferSelect;
 export type InsertDeployment = typeof deployments.$inferInsert;
+
+// Scheduled backtests table
+export const scheduledBacktests = mysqlTable("scheduled_backtests", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  strategyId: int("strategyId").notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  symbol: varchar("symbol", { length: 20 }).notNull(),
+  initialCapital: decimal("initialCapital", { precision: 15, scale: 2 }).notNull(),
+  positionSize: decimal("positionSize", { precision: 10, scale: 4 }).notNull(),
+  commission: decimal("commission", { precision: 10, scale: 4 }).default("0").notNull(),
+  slippage: decimal("slippage", { precision: 10, scale: 4 }).default("0").notNull(),
+  // Schedule configuration
+  scheduleType: mysqlEnum("scheduleType", ["daily", "weekly", "monthly"]).default("daily").notNull(),
+  scheduleTime: varchar("scheduleTime", { length: 10 }).default("09:00").notNull(), // HH:MM format
+  scheduleDayOfWeek: int("scheduleDayOfWeek"), // 0-6 for weekly (0 = Sunday)
+  scheduleDayOfMonth: int("scheduleDayOfMonth"), // 1-31 for monthly
+  lookbackDays: int("lookbackDays").default(30).notNull(), // How many days of data to backtest
+  isEnabled: int("isEnabled").default(1).notNull(),
+  lastRunAt: timestamp("lastRunAt"),
+  nextRunAt: timestamp("nextRunAt"),
+  lastBacktestId: int("lastBacktestId"), // Reference to the last backtest run
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type ScheduledBacktest = typeof scheduledBacktests.$inferSelect;
+export type InsertScheduledBacktest = typeof scheduledBacktests.$inferInsert;

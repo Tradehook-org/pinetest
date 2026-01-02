@@ -460,3 +460,29 @@
 - [x] Add Excel (.xlsx) export option to BulkActions
 - [x] Add PDF export option to BulkActions
 - [x] Update export dropdown with format selection
+
+## Drag-and-Drop Reordering
+- [x] Install @dnd-kit library
+- [x] Add sortOrder field to strategies table
+- [x] Create DraggableStrategyCard component
+- [x] Add drag-and-drop container to Strategies page
+- [x] Implement reorder mutation to update sortOrder
+- [x] Persist order in database
+
+## Strategy Tags
+- [x] Add tags field to strategies table (JSON array)
+- [x] Create TagInput component for adding/removing tags
+- [x] Add tags display to strategy cards
+- [x] Add tag filter to Strategies page
+- [x] Add tag management in strategy edit modal
+- [x] Add popular tags quick-select
+
+## Scheduled Backtests
+- [x] Create scheduledBacktests table in database
+- [x] Add schedule creation UI on Scheduled Backtests page
+- [x] Support cron-style scheduling (daily, weekly, monthly)
+- [x] Create scheduled backtest list view
+- [x] Add enable/disable toggle for schedules
+- [x] Show last run and next run times
+- [x] Add delete schedule functionality
+- [x] Add route /scheduled to App.tsx

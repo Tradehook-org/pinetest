@@ -12,7 +12,7 @@ import { calculateMetrics, getTradeDistribution, formatMetricsForDisplay } from 
 import { WalkForwardEngine, WalkForwardConfig, ParameterRange } from "./walkForwardEngine";
 import { runMonteCarloSimulation, DEFAULT_MONTE_CARLO_CONFIG, MonteCarloConfig, Trade as MonteCarloTrade } from "./monteCarloEngine";
 import { getDb } from "./db";
-import { strategies, backtests, trades, deployments, users } from "../drizzle/schema";
+import { strategies, backtests, trades, deployments, users, scheduledBacktests } from "../drizzle/schema";
 import { eq, desc } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
@@ -527,7 +527,7 @@ export const appRouter = router({
       return db.select()
         .from(strategies)
         .where(eq(strategies.userId, ctx.user.id))
-        .orderBy(desc(strategies.updatedAt));
+        .orderBy(strategies.sortOrder, desc(strategies.updatedAt));
     }),
 
     get: protectedProcedure
@@ -723,6 +723,55 @@ export const appRouter = router({
         return { id: newStrategy.id };
       }),
 
+    // Reorder strategies (drag-and-drop)
+    reorder: protectedProcedure
+      .input(z.object({ 
+        orderedIds: z.array(z.number()) 
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        // Update sortOrder for each strategy
+        for (let i = 0; i < input.orderedIds.length; i++) {
+          await db.update(strategies)
+            .set({ sortOrder: i })
+            .where(eq(strategies.id, input.orderedIds[i]));
+        }
+
+        return { success: true };
+      }),
+
+    // Update strategy tags
+    updateTags: protectedProcedure
+      .input(z.object({ 
+        id: z.number(),
+        tags: z.array(z.string())
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        // Verify ownership
+        const [strategy] = await db.select()
+          .from(strategies)
+          .where(eq(strategies.id, input.id))
+          .limit(1);
+
+        if (!strategy || strategy.userId !== ctx.user.id) {
+          throw new Error('Strategy not found');
+        }
+
+        await db.update(strategies)
+          .set({ 
+            tags: input.tags,
+            updatedAt: new Date() 
+          })
+          .where(eq(strategies.id, input.id));
+
+        return { success: true, tags: input.tags };
+      }),
+
     // List public strategies (discover page)
     listPublic: publicProcedure
       .input(z.object({ 
@@ -842,6 +891,150 @@ export const appRouter = router({
         });
 
         return { message };
+      }),
+  }),
+
+  // Scheduled backtests
+  scheduledBacktest: router({
+    list: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return [];
+
+      return db.select()
+        .from(scheduledBacktests)
+        .where(eq(scheduledBacktests.userId, ctx.user.id))
+        .orderBy(desc(scheduledBacktests.createdAt));
+    }),
+
+    create: protectedProcedure
+      .input(z.object({
+        strategyId: z.number(),
+        name: z.string(),
+        symbol: z.string(),
+        initialCapital: z.number(),
+        positionSize: z.number(),
+        commission: z.number().optional().default(0),
+        slippage: z.number().optional().default(0),
+        scheduleType: z.enum(['daily', 'weekly', 'monthly']),
+        scheduleTime: z.string(),
+        scheduleDayOfWeek: z.number().optional(),
+        scheduleDayOfMonth: z.number().optional(),
+        lookbackDays: z.number().optional().default(30),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        // Calculate next run time
+        const now = new Date();
+        const [hours, minutes] = input.scheduleTime.split(':').map(Number);
+        let nextRun = new Date(now);
+        nextRun.setHours(hours, minutes, 0, 0);
+
+        if (nextRun <= now) {
+          // Schedule for next occurrence
+          if (input.scheduleType === 'daily') {
+            nextRun.setDate(nextRun.getDate() + 1);
+          } else if (input.scheduleType === 'weekly') {
+            const daysUntil = ((input.scheduleDayOfWeek || 0) - now.getDay() + 7) % 7 || 7;
+            nextRun.setDate(nextRun.getDate() + daysUntil);
+          } else if (input.scheduleType === 'monthly') {
+            nextRun.setMonth(nextRun.getMonth() + 1);
+            nextRun.setDate(input.scheduleDayOfMonth || 1);
+          }
+        }
+
+        const [scheduled] = await db.insert(scheduledBacktests)
+          .values({
+            userId: ctx.user.id,
+            strategyId: input.strategyId,
+            name: input.name,
+            symbol: input.symbol,
+            initialCapital: String(input.initialCapital),
+            positionSize: String(input.positionSize),
+            commission: String(input.commission),
+            slippage: String(input.slippage),
+            scheduleType: input.scheduleType,
+            scheduleTime: input.scheduleTime,
+            scheduleDayOfWeek: input.scheduleDayOfWeek,
+            scheduleDayOfMonth: input.scheduleDayOfMonth,
+            lookbackDays: input.lookbackDays,
+            nextRunAt: nextRun,
+          })
+          .$returningId();
+
+        return { id: scheduled.id };
+      }),
+
+    update: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        name: z.string().optional(),
+        symbol: z.string().optional(),
+        initialCapital: z.number().optional(),
+        positionSize: z.number().optional(),
+        scheduleType: z.enum(['daily', 'weekly', 'monthly']).optional(),
+        scheduleTime: z.string().optional(),
+        scheduleDayOfWeek: z.number().optional(),
+        scheduleDayOfMonth: z.number().optional(),
+        lookbackDays: z.number().optional(),
+        isEnabled: z.boolean().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        const updateData: Record<string, unknown> = {};
+        if (input.name !== undefined) updateData.name = input.name;
+        if (input.symbol !== undefined) updateData.symbol = input.symbol;
+        if (input.initialCapital !== undefined) updateData.initialCapital = String(input.initialCapital);
+        if (input.positionSize !== undefined) updateData.positionSize = String(input.positionSize);
+        if (input.scheduleType !== undefined) updateData.scheduleType = input.scheduleType;
+        if (input.scheduleTime !== undefined) updateData.scheduleTime = input.scheduleTime;
+        if (input.scheduleDayOfWeek !== undefined) updateData.scheduleDayOfWeek = input.scheduleDayOfWeek;
+        if (input.scheduleDayOfMonth !== undefined) updateData.scheduleDayOfMonth = input.scheduleDayOfMonth;
+        if (input.lookbackDays !== undefined) updateData.lookbackDays = input.lookbackDays;
+        if (input.isEnabled !== undefined) updateData.isEnabled = input.isEnabled ? 1 : 0;
+
+        await db.update(scheduledBacktests)
+          .set(updateData)
+          .where(eq(scheduledBacktests.id, input.id));
+
+        return { success: true };
+      }),
+
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        await db.delete(scheduledBacktests)
+          .where(eq(scheduledBacktests.id, input.id));
+
+        return { success: true };
+      }),
+
+    toggle: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        const [schedule] = await db.select()
+          .from(scheduledBacktests)
+          .where(eq(scheduledBacktests.id, input.id))
+          .limit(1);
+
+        if (!schedule || schedule.userId !== ctx.user.id) {
+          throw new Error('Schedule not found');
+        }
+
+        await db.update(scheduledBacktests)
+          .set({ isEnabled: schedule.isEnabled === 1 ? 0 : 1 })
+          .where(eq(scheduledBacktests.id, input.id));
+
+        return { success: true, isEnabled: schedule.isEnabled !== 1 };
       }),
   }),
 

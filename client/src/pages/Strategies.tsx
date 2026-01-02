@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'wouter';
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, rectSortingStrategy } from '@dnd-kit/sortable';
 import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
@@ -10,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalLink, Home, Share2, Link2, Eye, Copy, Globe, Lock, Users, Code2, Search } from 'lucide-react';
+import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalLink, Home, Share2, Link2, Eye, Copy, Globe, Lock, Users, Code2, Search, GripVertical, Tag } from 'lucide-react';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 import { LanguageFilter, useLanguageFilter, LanguageFilterValue } from '@/components/LanguageFilter';
 import { SortSelector, useSortPreference, SortOption } from '@/components/SortSelector';
@@ -19,6 +21,8 @@ import { BulkActions, exportToJson, exportToCsv, exportToExcel, exportToPdf } fr
 import { Checkbox } from '@/components/ui/checkbox';
 import { DeleteConfirmationDialog } from '@/components/DeleteConfirmationDialog';
 import { useUndoDelete } from '@/hooks/useUndoDelete';
+import { DraggableStrategyCard } from '@/components/DraggableStrategyCard';
+import { TagDisplay, TagFilter } from '@/components/TagInput';
 
 export default function Strategies() {
   // SEO: Set canonical URL and page meta
@@ -39,6 +43,20 @@ export default function Strategies() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(12);
   const [selectedStrategies, setSelectedStrategies] = useState<Set<number>>(new Set());
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [orderedStrategies, setOrderedStrategies] = useState<number[]>([]);
+
+  // Drag-and-drop sensors
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
   const { data: strategies, isLoading, refetch } = trpc.strategy.list.useQuery(undefined, {
     enabled: !!user,
@@ -99,6 +117,46 @@ export default function Strategies() {
     },
   });
 
+  const reorderMutation = trpc.strategy.reorder.useMutation({
+    onSuccess: () => {
+      toast.success('Order saved');
+    },
+    onError: (error) => {
+      toast.error(error.message);
+    },
+  });
+
+  const updateTagsMutation = trpc.strategy.updateTags.useMutation({
+    onSuccess: () => {
+      refetch();
+    },
+  });
+
+  // Get all unique tags from strategies
+  const allTags = useMemo(() => {
+    if (!strategies) return [];
+    const tagSet = new Set<string>();
+    strategies.forEach(s => {
+      (s.tags || []).forEach(tag => tagSet.add(tag));
+    });
+    return Array.from(tagSet).sort();
+  }, [strategies]);
+
+  // Handle drag end for reordering
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id || !strategies) return;
+
+    const oldIndex = strategies.findIndex(s => s.id === active.id);
+    const newIndex = strategies.findIndex(s => s.id === over.id);
+
+    if (oldIndex !== -1 && newIndex !== -1) {
+      const newOrder = arrayMove(strategies.map(s => s.id), oldIndex, newIndex);
+      setOrderedStrategies(newOrder);
+      reorderMutation.mutate({ orderedIds: newOrder });
+    }
+  };
+
   // Bulk actions state
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
@@ -145,6 +203,11 @@ export default function Strategies() {
           const nameMatch = s.name.toLowerCase().includes(query);
           const descMatch = s.description?.toLowerCase().includes(query);
           if (!nameMatch && !descMatch) return false;
+        }
+        // Tag filter
+        if (selectedTags.length > 0) {
+          const strategyTags = s.tags || [];
+          if (!selectedTags.some(tag => strategyTags.includes(tag))) return false;
         }
         return true;
       })
@@ -467,6 +530,17 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
               />
             </div>
           </div>
+          {/* Tag Filter */}
+          {allTags.length > 0 && (
+            <div className="flex items-center gap-2">
+              <Tag className="w-4 h-4 text-muted-foreground" />
+              <TagFilter
+                selectedTags={selectedTags}
+                availableTags={allTags}
+                onChange={setSelectedTags}
+              />
+            </div>
+          )}
           <p className="text-sm text-muted-foreground">
             {strategies ? (
               languageFilter === 'all' 
@@ -518,6 +592,15 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
               <span className="ml-2 text-xs opacity-70">(Ctrl+A)</span>
             </span>
           </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={strategies.map(s => s.id)}
+              strategy={rectSortingStrategy}
+            >
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {(() => {
               const filteredStrategies = strategies
@@ -533,6 +616,11 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
                     const nameMatch = s.name.toLowerCase().includes(query);
                     const descMatch = s.description?.toLowerCase().includes(query);
                     if (!nameMatch && !descMatch) return false;
+                  }
+                  // Tag filter
+                  if (selectedTags.length > 0) {
+                    const strategyTags = s.tags || [];
+                    if (!selectedTags.some(tag => strategyTags.includes(tag))) return false;
                   }
                   return true;
                 })
@@ -597,6 +685,16 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
                       {strategy.description}
                     </CardDescription>
                   )}
+                  {/* Tags Display */}
+                  {strategy.tags && strategy.tags.length > 0 && (
+                    <div className="mt-2">
+                      <TagDisplay 
+                        tags={strategy.tags} 
+                        onTagClick={(tag) => setSelectedTags([tag])}
+                        maxVisible={3}
+                      />
+                    </div>
+                  )}
                 </CardHeader>
                 <CardContent>
                   <div className="flex items-center justify-between text-sm text-muted-foreground mb-4">
@@ -627,6 +725,8 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
             ));
             })()}
           </div>
+            </SortableContext>
+          </DndContext>
           {strategies && (() => {
             const filteredStrategies = strategies.filter(s => {
               if (languageFilter !== 'all') {
