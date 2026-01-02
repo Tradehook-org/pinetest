@@ -28,10 +28,25 @@ export interface TradeRecord {
   pnlPercent?: number;
   commission: number;
   slippage: number;
-  orderType: 'market' | 'limit' | 'stop';
+  orderType: 'market' | 'limit' | 'stop' | 'stop_limit';
   status: 'open' | 'closed';
   entryReason?: string;
   exitReason?: string;
+}
+
+// Pending order for limit/stop orders
+export interface PendingOrder {
+  id: string;
+  type: 'entry' | 'exit';
+  side: 'long' | 'short';
+  orderType: 'limit' | 'stop' | 'stop_limit';
+  price: number;           // Trigger/limit price
+  stopPrice?: number;      // For stop_limit orders
+  quantity?: number;
+  condition: string;
+  createdAt: number;
+  expiresAt?: number;      // For GTD orders
+  linkedTradeId?: string;  // For exit orders, links to the entry trade
 }
 
 export interface EquityPoint {
@@ -237,6 +252,9 @@ export class BacktestEngine {
 
   // Calculated indicators
   private indicators: Map<string, number[]>;
+  
+  // Pending orders for limit/stop execution
+  private pendingOrders: PendingOrder[];
 
   constructor(
     data: OHLCV[],
@@ -258,6 +276,7 @@ export class BacktestEngine {
     this.maxDrawdown = 0;
     this.maxDrawdownPercent = 0;
     this.indicators = new Map();
+    this.pendingOrders = [];
   }
 
   run(): BacktestResult {
@@ -340,21 +359,327 @@ export class BacktestEngine {
   private processBar(index: number): void {
     const bar = this.data[index];
 
+    // First, check and execute any pending limit/stop orders
+    this.processPendingOrders(index);
+
     // Check for entry signals
     for (const signal of this.parseResult.signals) {
       if (signal.type === 'entry') {
         if (this.evaluateCondition(signal.condition, index)) {
-          this.executeEntry(index, signal);
+          if (signal.orderType === 'market') {
+            this.executeEntry(index, signal);
+          } else {
+            // Create pending order for limit/stop
+            this.createPendingOrder(index, signal);
+          }
         }
       } else if (signal.type === 'exit') {
         if (this.evaluateCondition(signal.condition, index)) {
-          this.executeExit(index, signal);
+          if (signal.orderType === 'market') {
+            this.executeExit(index, signal);
+          } else {
+            // Create pending exit order
+            this.createPendingOrder(index, signal);
+          }
         }
       }
     }
 
     // Update equity curve
     this.updateEquity(index);
+  }
+
+  private processPendingOrders(index: number): void {
+    const bar = this.data[index];
+    const ordersToRemove: string[] = [];
+
+    for (const order of this.pendingOrders) {
+      // Check if order has expired
+      if (order.expiresAt && bar.timestamp > order.expiresAt) {
+        ordersToRemove.push(order.id);
+        continue;
+      }
+
+      let triggered = false;
+      let executionPrice = order.price;
+
+      if (order.orderType === 'limit') {
+        // Limit order: execute when price reaches or crosses the limit price
+        if (order.type === 'entry') {
+          if (order.side === 'long') {
+            // Buy limit: execute when price drops to or below limit
+            triggered = bar.low <= order.price;
+            executionPrice = Math.min(bar.open, order.price);
+          } else {
+            // Sell limit (short entry): execute when price rises to or above limit
+            triggered = bar.high >= order.price;
+            executionPrice = Math.max(bar.open, order.price);
+          }
+        } else {
+          // Exit limit orders
+          if (order.side === 'long') {
+            // Take profit for long: sell when price rises to limit
+            triggered = bar.high >= order.price;
+            executionPrice = Math.max(bar.open, order.price);
+          } else {
+            // Take profit for short: buy when price drops to limit
+            triggered = bar.low <= order.price;
+            executionPrice = Math.min(bar.open, order.price);
+          }
+        }
+      } else if (order.orderType === 'stop') {
+        // Stop order: execute when price reaches or crosses the stop price
+        if (order.type === 'entry') {
+          if (order.side === 'long') {
+            // Buy stop: execute when price rises to or above stop
+            triggered = bar.high >= order.price;
+            executionPrice = Math.max(bar.open, order.price);
+          } else {
+            // Sell stop (short entry): execute when price drops to or below stop
+            triggered = bar.low <= order.price;
+            executionPrice = Math.min(bar.open, order.price);
+          }
+        } else {
+          // Exit stop orders (stop loss)
+          if (order.side === 'long') {
+            // Stop loss for long: sell when price drops to stop
+            triggered = bar.low <= order.price;
+            executionPrice = Math.min(bar.open, order.price);
+          } else {
+            // Stop loss for short: buy when price rises to stop
+            triggered = bar.high >= order.price;
+            executionPrice = Math.max(bar.open, order.price);
+          }
+        }
+      } else if (order.orderType === 'stop_limit') {
+        // Stop-limit: first check if stop is triggered, then use limit price
+        const stopTriggered = order.side === 'long' 
+          ? bar.high >= order.price 
+          : bar.low <= order.price;
+        
+        if (stopTriggered && order.stopPrice) {
+          // Now check if limit can be filled
+          if (order.side === 'long') {
+            triggered = bar.low <= order.stopPrice;
+            executionPrice = Math.min(bar.open, order.stopPrice);
+          } else {
+            triggered = bar.high >= order.stopPrice;
+            executionPrice = Math.max(bar.open, order.stopPrice);
+          }
+        }
+      }
+
+      if (triggered) {
+        if (order.type === 'entry') {
+          this.executeEntryAtPrice(index, order, executionPrice);
+        } else {
+          this.executeExitAtPrice(index, order, executionPrice);
+        }
+        ordersToRemove.push(order.id);
+      }
+    }
+
+    // Remove executed or expired orders
+    this.pendingOrders = this.pendingOrders.filter(o => !ordersToRemove.includes(o.id));
+  }
+
+  private createPendingOrder(index: number, signal: ParsedSignal): void {
+    const bar = this.data[index];
+    
+    // Parse the price from the signal
+    let price = bar.close; // Default to current close
+    if (signal.price) {
+      // Try to evaluate the price expression
+      const priceValue = this.evaluatePriceExpression(signal.price, index);
+      if (priceValue !== null) {
+        price = priceValue;
+      }
+    }
+
+    const pendingOrder: PendingOrder = {
+      id: `pending_${signal.id}_${index}`,
+      type: signal.type,
+      side: signal.side,
+      orderType: signal.orderType as 'limit' | 'stop' | 'stop_limit',
+      price,
+      condition: signal.condition,
+      createdAt: bar.timestamp,
+    };
+
+    // For exit orders, link to the current open trade
+    if (signal.type === 'exit' && this.position !== 0) {
+      const openTrade = this.trades.find(t => t.status === 'open');
+      if (openTrade) {
+        pendingOrder.linkedTradeId = openTrade.id;
+        pendingOrder.side = openTrade.side;
+      }
+    }
+
+    // Check if we already have a similar pending order
+    const existingOrder = this.pendingOrders.find(
+      o => o.id.startsWith(`pending_${signal.id}_`)
+    );
+    if (!existingOrder) {
+      this.pendingOrders.push(pendingOrder);
+    }
+  }
+
+  private evaluatePriceExpression(expr: string, index: number): number | null {
+    const bar = this.data[index];
+    
+    // Handle simple price references
+    switch (expr.trim()) {
+      case 'close': return bar.close;
+      case 'open': return bar.open;
+      case 'high': return bar.high;
+      case 'low': return bar.low;
+    }
+
+    // Handle indicator references
+    if (this.indicators.has(expr.trim())) {
+      const series = this.indicators.get(expr.trim())!;
+      return series[index];
+    }
+
+    // Handle simple arithmetic (e.g., close - 10, close * 0.99)
+    const arithmeticMatch = expr.match(/([\w.]+)\s*([+\-*/])\s*([\d.]+)/);
+    if (arithmeticMatch) {
+      const baseValue = this.evaluatePriceExpression(arithmeticMatch[1], index);
+      const operator = arithmeticMatch[2];
+      const operand = parseFloat(arithmeticMatch[3]);
+      
+      if (baseValue !== null) {
+        switch (operator) {
+          case '+': return baseValue + operand;
+          case '-': return baseValue - operand;
+          case '*': return baseValue * operand;
+          case '/': return baseValue / operand;
+        }
+      }
+    }
+
+    // Try parsing as a number
+    const numValue = parseFloat(expr);
+    if (!isNaN(numValue)) {
+      return numValue;
+    }
+
+    return null;
+  }
+
+  private executeEntryAtPrice(index: number, order: PendingOrder, price: number): void {
+    const bar = this.data[index];
+    
+    // Check pyramiding limit
+    if (order.side === 'long' && this.position > 0) {
+      if (this.trades.filter(t => t.status === 'open' && t.side === 'long').length >= this.config.pyramiding) {
+        return;
+      }
+    }
+    if (order.side === 'short' && this.position < 0) {
+      if (this.trades.filter(t => t.status === 'open' && t.side === 'short').length >= this.config.pyramiding) {
+        return;
+      }
+    }
+
+    // Close opposite position first
+    if ((order.side === 'long' && this.position < 0) || (order.side === 'short' && this.position > 0)) {
+      this.closePosition(index, price, 'Reverse position');
+    }
+
+    // Calculate position size
+    let quantity: number;
+    if (order.quantity) {
+      quantity = order.quantity;
+    } else if (this.config.positionSizeType === 'percent') {
+      quantity = Math.floor((this.equity * this.config.positionSize / 100) / price);
+    } else {
+      quantity = this.config.positionSize;
+    }
+
+    if (quantity <= 0) return;
+
+    // Apply slippage for stop orders (limit orders get exact price)
+    let entryPrice = price;
+    if (order.orderType === 'stop') {
+      if (order.side === 'long') {
+        entryPrice += this.config.slippage;
+      } else {
+        entryPrice -= this.config.slippage;
+      }
+    }
+
+    // Calculate commission
+    const commission = this.config.commission * quantity;
+
+    // Create trade record
+    const trade: TradeRecord = {
+      id: order.id.replace('pending_', ''),
+      entryTime: bar.timestamp,
+      symbol: this.symbol,
+      side: order.side,
+      entryPrice,
+      quantity,
+      commission,
+      slippage: order.orderType === 'stop' ? this.config.slippage * quantity : 0,
+      orderType: order.orderType,
+      status: 'open',
+      entryReason: `${order.orderType.toUpperCase()} @ ${price.toFixed(2)}`,
+    };
+
+    this.trades.push(trade);
+    this.position = order.side === 'long' ? quantity : -quantity;
+    this.positionPrice = entryPrice;
+    this.equity -= commission;
+  }
+
+  private executeExitAtPrice(index: number, order: PendingOrder, price: number): void {
+    if (this.position === 0) return;
+
+    const bar = this.data[index];
+    
+    // Apply slippage for stop orders
+    let exitPrice = price;
+    if (order.orderType === 'stop') {
+      if (order.side === 'long') {
+        exitPrice -= this.config.slippage;
+      } else {
+        exitPrice += this.config.slippage;
+      }
+    }
+
+    const openTrades = order.linkedTradeId 
+      ? this.trades.filter(t => t.id === order.linkedTradeId && t.status === 'open')
+      : this.trades.filter(t => t.status === 'open');
+
+    for (const trade of openTrades) {
+      // Calculate P&L
+      let pnl: number;
+      if (trade.side === 'long') {
+        pnl = (exitPrice - trade.entryPrice) * trade.quantity;
+      } else {
+        pnl = (trade.entryPrice - exitPrice) * trade.quantity;
+      }
+
+      // Subtract exit commission
+      const exitCommission = this.config.commission * trade.quantity;
+      pnl -= exitCommission;
+
+      // Update trade record
+      trade.exitTime = bar.timestamp;
+      trade.exitPrice = exitPrice;
+      trade.pnl = pnl;
+      trade.pnlPercent = (pnl / (trade.entryPrice * trade.quantity)) * 100;
+      trade.commission += exitCommission;
+      trade.status = 'closed';
+      trade.exitReason = `${order.orderType.toUpperCase()} @ ${price.toFixed(2)}`;
+
+      // Update equity
+      this.equity += pnl;
+    }
+
+    this.position = 0;
+    this.positionPrice = 0;
   }
 
   private evaluateCondition(condition: string, index: number): boolean {

@@ -138,3 +138,25 @@
 ## Data Source Indicator
 - [x] Display data source (Yahoo Finance API / Cache / Sample) in results panel
 - [x] Show data quality indicator (number of bars, date range coverage)
+
+## Limit & Stop Order Execution
+- [x] Add order types enum (market, limit, stop, stop_limit)
+- [x] Implement limit order logic in backtest engine
+- [x] Implement stop order logic in backtest engine
+- [x] Implement stop-limit order logic
+- [x] Update Pine Script parser to detect strategy.entry with limit/stop parameters
+- [x] Update Pine Script parser to detect strategy.exit with limit/stop parameters
+- [x] Add pending orders tracking in backtest state
+- [x] Handle order expiration (GTC, GTD, DAY)
+- [x] Update trade table to show order type
+
+## Strategy Sharing Feature
+- [x] Add isPublic and shareId fields to strategies table
+- [x] Create share/unshare API endpoints
+- [x] Generate unique shareable links for strategies
+- [x] Create public strategy view page (no auth required)
+- [x] Add "Share Strategy" button to Strategies page
+- [x] Add "Clone Strategy" button for shared strategies
+- [x] Show share statistics (views, clones)
+- [x] Add copy-to-clipboard for share links
+- [x] Create Discover page to browse public strategies

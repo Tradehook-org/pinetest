@@ -26,6 +26,7 @@ interface Trade {
   slippage: number;
   status: 'open' | 'closed';
   exitReason?: string;
+  orderType?: 'market' | 'limit' | 'stop' | 'stop_limit';
 }
 
 interface TradeTableProps {
@@ -151,6 +152,7 @@ export default function TradeTable({ trades }: TradeTableProps) {
               </TableHead>
               <TableHead>Exit Time</TableHead>
               <TableHead>Direction</TableHead>
+              <TableHead>Order Type</TableHead>
               <TableHead className="text-right">Entry</TableHead>
               <TableHead className="text-right">Exit</TableHead>
               <TableHead className="text-right">Qty</TableHead>
@@ -191,6 +193,17 @@ export default function TradeTable({ trades }: TradeTableProps) {
                       : 'bg-red-500/20 text-red-500'
                   }`}>
                     {(trade.side || 'unknown').toUpperCase()}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  <span className={`px-2 py-1 rounded text-xs font-medium ${
+                    trade.orderType === 'market' ? 'bg-blue-500/20 text-blue-400' :
+                    trade.orderType === 'limit' ? 'bg-purple-500/20 text-purple-400' :
+                    trade.orderType === 'stop' ? 'bg-orange-500/20 text-orange-400' :
+                    trade.orderType === 'stop_limit' ? 'bg-pink-500/20 text-pink-400' :
+                    'bg-muted text-muted-foreground'
+                  }`}>
+                    {(trade.orderType || 'MARKET').toUpperCase().replace('_', '-')}
                   </span>
                 </TableCell>
                 <TableCell className="text-right font-mono">{trade.entryPrice.toFixed(2)}</TableCell>

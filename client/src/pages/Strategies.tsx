@@ -9,12 +9,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalLink, Home } from 'lucide-react';
+import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalLink, Home, Share2, Link2, Eye, Copy, Globe, Lock, Users } from 'lucide-react';
 
 export default function Strategies() {
   const { user, loading: authLoading } = useAuth();
   const [newStrategyName, setNewStrategyName] = useState('');
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [shareDialogStrategy, setShareDialogStrategy] = useState<{id: number, name: string, isPublic: number, shareId?: string | null} | null>(null);
 
   const { data: strategies, isLoading, refetch } = trpc.strategy.list.useQuery(undefined, {
     enabled: !!user,
@@ -42,6 +43,39 @@ export default function Strategies() {
     },
   });
 
+  const shareMutation = trpc.strategy.share.useMutation({
+    onSuccess: (data) => {
+      toast.success('Strategy is now public!');
+      refetch();
+      if (shareDialogStrategy) {
+        setShareDialogStrategy({
+          ...shareDialogStrategy,
+          isPublic: 1,
+          shareId: data.shareId,
+        });
+      }
+    },
+    onError: (error) => {
+      toast.error(error.message);
+    },
+  });
+
+  const unshareMutation = trpc.strategy.unshare.useMutation({
+    onSuccess: () => {
+      toast.success('Strategy is now private');
+      refetch();
+      if (shareDialogStrategy) {
+        setShareDialogStrategy({
+          ...shareDialogStrategy,
+          isPublic: 0,
+        });
+      }
+    },
+    onError: (error) => {
+      toast.error(error.message);
+    },
+  });
+
   const handleCreateStrategy = () => {
     if (!newStrategyName.trim()) {
       toast.error('Please enter a strategy name');
@@ -62,6 +96,27 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
     if (confirm('Are you sure you want to delete this strategy?')) {
       deleteMutation.mutate({ id });
     }
+  };
+
+  const handleShare = (strategy: {id: number, name: string, isPublic: number, shareId?: string | null}) => {
+    setShareDialogStrategy(strategy);
+  };
+
+  const handleToggleShare = () => {
+    if (!shareDialogStrategy) return;
+    
+    if (shareDialogStrategy.isPublic) {
+      unshareMutation.mutate({ id: shareDialogStrategy.id });
+    } else {
+      shareMutation.mutate({ id: shareDialogStrategy.id });
+    }
+  };
+
+  const copyShareLink = () => {
+    if (!shareDialogStrategy?.shareId) return;
+    const shareUrl = `${window.location.origin}/strategy/${shareDialogStrategy.shareId}`;
+    navigator.clipboard.writeText(shareUrl);
+    toast.success('Share link copied to clipboard!');
   };
 
   if (authLoading) {
@@ -123,6 +178,12 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
                 <p className="text-sm text-muted-foreground">Manage your saved Pine Script strategies</p>
               </div>
               <nav className="hidden md:flex items-center gap-4 ml-8">
+                <Link href="/discover">
+                  <span className="text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 cursor-pointer">
+                    <Users className="w-3 h-3" />
+                    Discover
+                  </span>
+                </Link>
                 <a 
                   href="https://pinemart.manus.space" 
                   target="_blank" 
@@ -196,8 +257,22 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
                     <div className="flex items-center gap-2">
                       <FileCode className="w-5 h-5 text-primary" />
                       <CardTitle className="text-lg">{strategy.name}</CardTitle>
+                      {strategy.isPublic === 1 ? (
+                        <span title="Public"><Globe className="w-4 h-4 text-green-500" /></span>
+                      ) : (
+                        <span title="Private"><Lock className="w-4 h-4 text-muted-foreground" /></span>
+                      )}
                     </div>
                     <div className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        onClick={() => handleShare(strategy)}
+                        title="Share"
+                      >
+                        <Share2 className="w-4 h-4 text-muted-foreground hover:text-foreground" />
+                      </Button>
                       <Button
                         variant="ghost"
                         size="icon"
@@ -217,6 +292,12 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
                 <CardContent>
                   <div className="flex items-center justify-between text-sm text-muted-foreground mb-4">
                     <span>Updated: {new Date(strategy.updatedAt).toLocaleDateString()}</span>
+                    {strategy.isPublic === 1 && (
+                      <span className="flex items-center gap-1 text-xs">
+                        <Eye className="w-3 h-3" />
+                        {strategy.viewCount || 0} views
+                      </span>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <Link href={`/backtest?strategy=${strategy.id}`} className="flex-1">
@@ -253,6 +334,78 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
           </Card>
         )}
       </div>
+
+      {/* Share Dialog */}
+      <Dialog open={!!shareDialogStrategy} onOpenChange={(open) => !open && setShareDialogStrategy(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Share Strategy</DialogTitle>
+            <DialogDescription>
+              {shareDialogStrategy?.isPublic 
+                ? 'Your strategy is public. Anyone with the link can view and clone it.'
+                : 'Make your strategy public to share it with others.'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="flex items-center justify-between p-4 bg-muted rounded-lg">
+              <div className="flex items-center gap-3">
+                {shareDialogStrategy?.isPublic ? (
+                  <Globe className="w-5 h-5 text-green-500" />
+                ) : (
+                  <Lock className="w-5 h-5 text-muted-foreground" />
+                )}
+                <div>
+                  <p className="font-medium">{shareDialogStrategy?.isPublic ? 'Public' : 'Private'}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {shareDialogStrategy?.isPublic 
+                      ? 'Anyone can view and clone'
+                      : 'Only you can access'}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant={shareDialogStrategy?.isPublic ? 'outline' : 'default'}
+                onClick={handleToggleShare}
+                disabled={shareMutation.isPending || unshareMutation.isPending}
+              >
+                {(shareMutation.isPending || unshareMutation.isPending) && (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                )}
+                {shareDialogStrategy?.isPublic ? 'Make Private' : 'Make Public'}
+              </Button>
+            </div>
+
+            {shareDialogStrategy?.isPublic && shareDialogStrategy?.shareId && (
+              <div className="space-y-2">
+                <Label>Share Link</Label>
+                <div className="flex gap-2">
+                  <Input
+                    readOnly
+                    value={`${window.location.origin}/strategy/${shareDialogStrategy.shareId}`}
+                    className="font-mono text-sm"
+                  />
+                  <Button variant="outline" onClick={copyShareLink}>
+                    <Copy className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShareDialogStrategy(null)}>
+              Close
+            </Button>
+            {shareDialogStrategy?.isPublic && shareDialogStrategy?.shareId && (
+              <Link href={`/strategy/${shareDialogStrategy.shareId}`}>
+                <Button>
+                  <Eye className="w-4 h-4 mr-2" />
+                  View Public Page
+                </Button>
+              </Link>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

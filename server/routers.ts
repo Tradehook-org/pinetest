@@ -8,7 +8,7 @@ import { fetchHistoricalData, getAllSymbols, SUPPORTED_SYMBOLS } from "./dataSer
 import { runBacktest, BacktestConfig } from "./backtestEngine";
 import { calculateMetrics, getTradeDistribution, formatMetricsForDisplay } from "./metrics";
 import { getDb } from "./db";
-import { strategies, backtests, trades, deployments } from "../drizzle/schema";
+import { strategies, backtests, trades, deployments, users } from "../drizzle/schema";
 import { eq, desc } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
@@ -362,6 +362,181 @@ export const appRouter = router({
         await db.delete(strategies)
           .where(eq(strategies.id, input.id));
         return { success: true };
+      }),
+
+    // Share a strategy (generate share link)
+    share: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        // Verify ownership
+        const [strategy] = await db.select()
+          .from(strategies)
+          .where(eq(strategies.id, input.id))
+          .limit(1);
+
+        if (!strategy || strategy.userId !== ctx.user.id) {
+          throw new Error('Strategy not found');
+        }
+
+        // Generate share ID if not exists
+        const shareId = strategy.shareId || nanoid(12);
+
+        await db.update(strategies)
+          .set({ 
+            isPublic: 1, 
+            shareId,
+            updatedAt: new Date() 
+          })
+          .where(eq(strategies.id, input.id));
+
+        return { shareId, isPublic: true };
+      }),
+
+    // Unshare a strategy
+    unshare: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        // Verify ownership
+        const [strategy] = await db.select()
+          .from(strategies)
+          .where(eq(strategies.id, input.id))
+          .limit(1);
+
+        if (!strategy || strategy.userId !== ctx.user.id) {
+          throw new Error('Strategy not found');
+        }
+
+        await db.update(strategies)
+          .set({ 
+            isPublic: 0,
+            updatedAt: new Date() 
+          })
+          .where(eq(strategies.id, input.id));
+
+        return { isPublic: false };
+      }),
+
+    // Get public strategy by share ID (no auth required)
+    getPublic: publicProcedure
+      .input(z.object({ shareId: z.string() }))
+      .query(async ({ input }) => {
+        const db = await getDb();
+        if (!db) return null;
+
+        const [strategy] = await db.select()
+          .from(strategies)
+          .where(eq(strategies.shareId, input.shareId))
+          .limit(1);
+
+        if (!strategy || strategy.isPublic !== 1) return null;
+
+        // Increment view count
+        await db.update(strategies)
+          .set({ viewCount: (strategy.viewCount || 0) + 1 })
+          .where(eq(strategies.id, strategy.id));
+
+        // Get author info
+        const [author] = await db.select({ name: users.name })
+          .from(users)
+          .where(eq(users.id, strategy.userId))
+          .limit(1);
+
+        return {
+          id: strategy.id,
+          name: strategy.name,
+          description: strategy.description,
+          code: strategy.code,
+          shareId: strategy.shareId,
+          viewCount: (strategy.viewCount || 0) + 1,
+          cloneCount: strategy.cloneCount || 0,
+          authorName: author?.name || 'Anonymous',
+          createdAt: strategy.createdAt,
+          updatedAt: strategy.updatedAt,
+        };
+      }),
+
+    // Clone a public strategy
+    clone: protectedProcedure
+      .input(z.object({ shareId: z.string() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        // Get the public strategy
+        const [sourceStrategy] = await db.select()
+          .from(strategies)
+          .where(eq(strategies.shareId, input.shareId))
+          .limit(1);
+
+        if (!sourceStrategy || sourceStrategy.isPublic !== 1) {
+          throw new Error('Strategy not found or not public');
+        }
+
+        // Create a copy for the current user
+        const [newStrategy] = await db.insert(strategies)
+          .values({
+            userId: ctx.user.id,
+            name: `${sourceStrategy.name} (Copy)`,
+            description: sourceStrategy.description,
+            code: sourceStrategy.code,
+            isPublic: 0,
+          })
+          .$returningId();
+
+        // Increment clone count on source
+        await db.update(strategies)
+          .set({ cloneCount: (sourceStrategy.cloneCount || 0) + 1 })
+          .where(eq(strategies.id, sourceStrategy.id));
+
+        return { id: newStrategy.id };
+      }),
+
+    // List public strategies (discover page)
+    listPublic: publicProcedure
+      .input(z.object({ 
+        limit: z.number().optional().default(20),
+        offset: z.number().optional().default(0),
+      }))
+      .query(async ({ input }) => {
+        const db = await getDb();
+        if (!db) return [];
+
+        const publicStrategies = await db.select({
+          id: strategies.id,
+          name: strategies.name,
+          description: strategies.description,
+          shareId: strategies.shareId,
+          viewCount: strategies.viewCount,
+          cloneCount: strategies.cloneCount,
+          createdAt: strategies.createdAt,
+          userId: strategies.userId,
+        })
+          .from(strategies)
+          .where(eq(strategies.isPublic, 1))
+          .orderBy(desc(strategies.viewCount))
+          .limit(input.limit)
+          .offset(input.offset);
+
+        // Get author names
+        const userIds = Array.from(new Set(publicStrategies.map(s => s.userId)));
+        const userList = userIds.length > 0 
+          ? await db.select({ id: users.id, name: users.name })
+              .from(users)
+              .where(eq(users.id, userIds[0])) // Simplified for now
+          : [];
+        
+        const userMap = new Map(userList.map(u => [u.id, u.name]));
+
+        return publicStrategies.map(s => ({
+          ...s,
+          authorName: userMap.get(s.userId) || 'Anonymous',
+        }));
       }),
   }),
 

@@ -24,6 +24,9 @@ export const strategies = mysqlTable("strategies", {
   description: text("description"),
   code: text("code").notNull(),
   isPublic: int("isPublic").default(0).notNull(),
+  shareId: varchar("shareId", { length: 32 }).unique(),  // Unique share ID for public links
+  viewCount: int("viewCount").default(0).notNull(),       // Track how many times strategy was viewed
+  cloneCount: int("cloneCount").default(0).notNull(),     // Track how many times strategy was cloned
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
