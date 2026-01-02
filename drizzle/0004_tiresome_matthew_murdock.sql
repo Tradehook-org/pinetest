@@ -1,0 +1,2 @@
+ALTER TABLE `backtests` ADD `scriptType` enum('pine','ninjascript') DEFAULT 'pine' NOT NULL;--> statement-breakpoint
+ALTER TABLE `strategies` ADD `scriptType` enum('pine','ninjascript') DEFAULT 'pine' NOT NULL;

@@ -9,9 +9,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
-import { Play, Save, Download, Rocket, Loader2, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Home, ExternalLink, Database, Cloud, TestTube } from 'lucide-react';
+import { Play, Save, Download, Rocket, Loader2, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Home, ExternalLink, Database, Cloud, TestTube, Code2 } from 'lucide-react';
 import { Link } from 'wouter';
-import PineEditor from '@/components/PineEditor';
+import StrategyEditor, { ScriptType } from '@/components/StrategyEditor';
 import PerformanceMetrics from '@/components/PerformanceMetrics';
 import EquityChart from '@/components/EquityChart';
 import TradeTable from '@/components/TradeTable';
@@ -25,8 +25,9 @@ import { MonteCarloSimulator } from '@/components/MonteCarloSimulator';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 import { TradeHookDeployment } from '@/components/TradeHookDeployment';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { ninjaScriptSamples, defaultNinjaScriptTemplate } from '@/lib/ninjaScriptSamples';
 
-const DEFAULT_CODE = `//@version=5
+const DEFAULT_PINE_CODE = `//@version=5
 strategy("My Strategy", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
 
 // Inputs
@@ -60,10 +61,12 @@ interface BacktestConfig {
   commission: number;
   slippage: number;
   pyramiding: number;
+  tickSize?: number;
 }
 
 export default function Backtester() {
-  const [code, setCode] = useState(DEFAULT_CODE);
+  const [scriptType, setScriptType] = useState<ScriptType>('pine');
+  const [code, setCode] = useState(DEFAULT_PINE_CODE);
   const [symbol, setSymbol] = useState('ES');
   const [startDate, setStartDate] = useState(() => {
     const date = new Date();
@@ -78,6 +81,7 @@ export default function Backtester() {
     commission: 2.5,
     slippage: 0.5,
     pyramiding: 1,
+    tickSize: 0.25,
   });
   const [activeTab, setActiveTab] = useState('results');
   const [backtestResult, setBacktestResult] = useState<any>(null);
@@ -87,22 +91,14 @@ export default function Backtester() {
   const { data: symbols } = trpc.data.getSymbols.useQuery();
   const { data: samples } = trpc.samples.list.useQuery();
 
-  const validateMutation = trpc.pine.validate.useMutation();
-  const saveMutation = trpc.backtest.save.useMutation({
-    onSuccess: () => {
-      setIsSaved(true);
-      toast.success('Backtest saved to history!');
-    },
-    onError: (error) => {
-      toast.error(`Failed to save: ${error.message}`);
-    },
-  });
-  const backtestMutation = trpc.backtest.run.useMutation({
+  // Pine Script mutations
+  const validatePineMutation = trpc.pine.validate.useMutation();
+  const backtestPineMutation = trpc.backtest.run.useMutation({
     onSuccess: (data) => {
       if (data.success) {
         setBacktestResult(data);
         setActiveTab('results');
-        setIsSaved(false); // Reset saved state for new backtest
+        setIsSaved(false);
         toast.success('Backtest completed successfully!');
       } else {
         toast.error(data.error || 'Backtest failed');
@@ -113,29 +109,98 @@ export default function Backtester() {
     },
   });
 
+  // NinjaScript mutations
+  const validateNinjaMutation = trpc.ninjascript.validate.useMutation();
+  const backtestNinjaMutation = trpc.ninjascript.backtest.useMutation({
+    onSuccess: (data) => {
+      if (data.success) {
+        setBacktestResult(data);
+        setActiveTab('results');
+        setIsSaved(false);
+        toast.success('NinjaScript backtest completed!');
+      } else {
+        toast.error(data.error || 'Backtest failed');
+      }
+    },
+    onError: (error) => {
+      toast.error(error.message);
+    },
+  });
+
+  const saveMutation = trpc.backtest.save.useMutation({
+    onSuccess: () => {
+      setIsSaved(true);
+      toast.success('Backtest saved to history!');
+    },
+    onError: (error) => {
+      toast.error(`Failed to save: ${error.message}`);
+    },
+  });
+
   const handleValidate = useCallback(async () => {
-    const result = await validateMutation.mutateAsync({ code });
-    if (result.isValid) {
-      toast.success('Pine Script is valid!');
+    if (scriptType === 'pine') {
+      const result = await validatePineMutation.mutateAsync({ code });
+      if (result.isValid) {
+        toast.success('Pine Script is valid!');
+      } else {
+        toast.error(`Validation errors: ${result.errors.join(', ')}`);
+      }
     } else {
-      toast.error(`Validation errors: ${result.errors.join(', ')}`);
+      const result = await validateNinjaMutation.mutateAsync({ code });
+      if (result.isValid) {
+        toast.success('NinjaScript is valid!');
+        if (result.warnings.length > 0) {
+          toast.warning(`Warnings: ${result.warnings.join(', ')}`);
+        }
+      } else {
+        toast.error(`Validation errors: ${result.errors.join(', ')}`);
+      }
     }
-  }, [code, validateMutation]);
+  }, [code, scriptType, validatePineMutation, validateNinjaMutation]);
 
   const handleRunBacktest = useCallback(() => {
-    backtestMutation.mutate({
-      code,
-      symbol,
-      startDate,
-      endDate,
-      config,
-      useSampleData: false, // Use real market data
-    });
-  }, [code, symbol, startDate, endDate, config, backtestMutation]);
+    if (scriptType === 'pine') {
+      backtestPineMutation.mutate({
+        code,
+        symbol,
+        startDate,
+        endDate,
+        config,
+        useSampleData: false,
+      });
+    } else {
+      backtestNinjaMutation.mutate({
+        code,
+        symbol,
+        startDate,
+        endDate,
+        config: {
+          initialCapital: config.initialCapital,
+          positionSize: config.positionSize,
+          positionSizeType: config.positionSizeType,
+          commission: config.commission,
+          slippage: config.slippage,
+          tickSize: config.tickSize,
+        },
+        useSampleData: false,
+      });
+    }
+  }, [code, symbol, startDate, endDate, config, scriptType, backtestPineMutation, backtestNinjaMutation]);
 
   const handleLoadSample = useCallback((sampleCode: string) => {
     setCode(sampleCode);
     toast.success('Sample strategy loaded');
+  }, []);
+
+  const handleScriptTypeChange = useCallback((newType: ScriptType) => {
+    setScriptType(newType);
+    setBacktestResult(null);
+    if (newType === 'pine') {
+      setCode(DEFAULT_PINE_CODE);
+    } else {
+      setCode(defaultNinjaScriptTemplate);
+    }
+    toast.info(`Switched to ${newType === 'pine' ? 'Pine Script' : 'NinjaScript'} mode`);
   }, []);
 
   const updateConfig = useCallback((key: keyof BacktestConfig, value: number | string) => {
@@ -151,8 +216,14 @@ export default function Backtester() {
     }
 
     // Extract strategy name from code
-    const nameMatch = code.match(/strategy\(["']([^"']+)["']/);
-    const strategyName = nameMatch ? nameMatch[1] : 'Unnamed Strategy';
+    let strategyName = 'Unnamed Strategy';
+    if (scriptType === 'pine') {
+      const nameMatch = code.match(/strategy\(["']([^"']+)["']/);
+      strategyName = nameMatch ? nameMatch[1] : 'Unnamed Strategy';
+    } else {
+      const nameMatch = code.match(/Name\s*=\s*["']([^"']+)["']/);
+      strategyName = nameMatch ? nameMatch[1] : 'Unnamed NinjaScript Strategy';
+    }
 
     saveMutation.mutate({
       strategyName,
@@ -164,10 +235,14 @@ export default function Backtester() {
       result: backtestResult.result,
       metrics: backtestResult.metrics,
     });
-  }, [backtestResult, user, code, symbol, startDate, endDate, config, saveMutation]);
+  }, [backtestResult, user, code, symbol, startDate, endDate, config, saveMutation, scriptType]);
 
-  const isLoading = backtestMutation.isPending;
+  const isLoading = backtestPineMutation.isPending || backtestNinjaMutation.isPending;
+  const isValidating = validatePineMutation.isPending || validateNinjaMutation.isPending;
   const isSaving = saveMutation.isPending;
+
+  // Get appropriate samples based on script type
+  const currentSamples = scriptType === 'pine' ? samples : ninjaScriptSamples;
 
   return (
     <div className="min-h-screen bg-background">
@@ -182,13 +257,17 @@ export default function Backtester() {
                 </button>
               </Link>
               <div>
-                <h1 className="text-2xl font-bold text-foreground">Pine Script Backtester</h1>
-                <p className="text-sm text-muted-foreground">Test and validate your TradingView strategies</p>
+                <h1 className="text-2xl font-bold text-foreground">
+                  {scriptType === 'pine' ? 'Pine Script' : 'NinjaScript'} Backtester
+                </h1>
+                <p className="text-sm text-muted-foreground">
+                  Test and validate your {scriptType === 'pine' ? 'TradingView' : 'NinjaTrader'} strategies
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={handleValidate} disabled={validateMutation.isPending}>
-                {validateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <CheckCircle2 className="w-4 h-4 mr-2" />}
+              <Button variant="outline" size="sm" onClick={handleValidate} disabled={isValidating}>
+                {isValidating ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <CheckCircle2 className="w-4 h-4 mr-2" />}
                 Validate
               </Button>
               <Button size="sm" onClick={handleRunBacktest} disabled={isLoading}>
@@ -214,27 +293,29 @@ export default function Backtester() {
                 </Button>
               )}
               
-              {/* Deploy to TradeHook Button */}
-              <Dialog>
-                <DialogTrigger asChild>
-                  <Button variant="outline" size="sm" className="gap-2">
-                    <Rocket className="w-4 h-4" />
-                    Deploy
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-                  <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
-                      <Rocket className="w-5 h-5 text-primary" />
-                      Deploy to TradeHook
-                    </DialogTitle>
-                    <DialogDescription>
-                      Generate webhook URLs and TradingView alert templates for live trading
-                    </DialogDescription>
-                  </DialogHeader>
-                  <TradeHookDeployment strategyCode={code} symbol={symbol} />
-                </DialogContent>
-              </Dialog>
+              {/* Deploy to TradeHook Button - only for Pine Script */}
+              {scriptType === 'pine' && (
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" size="sm" className="gap-2">
+                      <Rocket className="w-4 h-4" />
+                      Deploy
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                      <DialogTitle className="flex items-center gap-2">
+                        <Rocket className="w-5 h-5 text-primary" />
+                        Deploy to TradeHook
+                      </DialogTitle>
+                      <DialogDescription>
+                        Generate webhook URLs and TradingView alert templates for live trading
+                      </DialogDescription>
+                    </DialogHeader>
+                    <TradeHookDeployment strategyCode={code} symbol={symbol} />
+                  </DialogContent>
+                </Dialog>
+              )}
             </div>
           </div>
         </div>
@@ -247,26 +328,67 @@ export default function Backtester() {
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg">Strategy Code</CardTitle>
+                  <div className="flex items-center gap-4">
+                    <CardTitle className="text-lg">Strategy Code</CardTitle>
+                    {/* Script Type Toggle */}
+                    <div className="flex items-center gap-1 bg-muted rounded-lg p-1">
+                      <Button
+                        variant={scriptType === 'pine' ? 'default' : 'ghost'}
+                        size="sm"
+                        className="h-7 px-3 text-xs"
+                        onClick={() => handleScriptTypeChange('pine')}
+                      >
+                        <Code2 className="w-3 h-3 mr-1" />
+                        Pine Script
+                      </Button>
+                      <Button
+                        variant={scriptType === 'ninjascript' ? 'default' : 'ghost'}
+                        size="sm"
+                        className="h-7 px-3 text-xs"
+                        onClick={() => handleScriptTypeChange('ninjascript')}
+                      >
+                        <Code2 className="w-3 h-3 mr-1" />
+                        NinjaScript
+                      </Button>
+                    </div>
+                  </div>
                   <Select onValueChange={(id) => {
-                    const sample = samples?.find(s => s.id === id);
-                    if (sample) handleLoadSample(sample.code);
+                    if (scriptType === 'pine') {
+                      const sample = samples?.find(s => s.id === id);
+                      if (sample) handleLoadSample(sample.code);
+                    } else {
+                      const sample = ninjaScriptSamples.find(s => s.name === id);
+                      if (sample) handleLoadSample(sample.code);
+                    }
                   }}>
                     <SelectTrigger className="w-[200px]">
                       <SelectValue placeholder="Load sample..." />
                     </SelectTrigger>
                     <SelectContent>
-                      {samples?.map(sample => (
-                        <SelectItem key={sample.id} value={sample.id}>
-                          {sample.name}
-                        </SelectItem>
-                      ))}
+                      {scriptType === 'pine' ? (
+                        samples?.map(sample => (
+                          <SelectItem key={sample.id} value={sample.id}>
+                            {sample.name}
+                          </SelectItem>
+                        ))
+                      ) : (
+                        ninjaScriptSamples.map(sample => (
+                          <SelectItem key={sample.name} value={sample.name}>
+                            {sample.name}
+                          </SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
               </CardHeader>
               <CardContent>
-                <PineEditor value={code} onChange={setCode} height="400px" />
+                <StrategyEditor 
+                  value={code} 
+                  onChange={setCode} 
+                  scriptType={scriptType}
+                  height="400px" 
+                />
               </CardContent>
             </Card>
 
@@ -349,7 +471,7 @@ export default function Backtester() {
             {/* Symbol & Date Range */}
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-lg">Backtest Settings</CardTitle>
+                <CardTitle className="text-lg">Market Data</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
@@ -359,143 +481,188 @@ export default function Backtester() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {symbols?.map(s => (
-                        <SelectItem key={s.symbol} value={s.symbol}>
-                          {s.symbol} - {s.name}
+                      {symbols?.map(sym => (
+                        <SelectItem key={sym.symbol} value={sym.symbol}>
+                          {sym.symbol} - {sym.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
-
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
                     <Label>Start Date</Label>
-                    <Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
+                    <Input
+                      type="date"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label>End Date</Label>
-                    <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
+                    <Input
+                      type="date"
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                    />
                   </div>
                 </div>
               </CardContent>
             </Card>
 
-            {/* Capital & Position */}
+            {/* Backtest Configuration */}
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-lg">Capital & Position</CardTitle>
+                <CardTitle className="text-lg">Configuration</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
                   <Label>Initial Capital ($)</Label>
-                  <Input 
-                    type="number" 
-                    value={config.initialCapital} 
-                    onChange={e => updateConfig('initialCapital', Number(e.target.value))}
+                  <Input
+                    type="number"
+                    value={config.initialCapital}
+                    onChange={(e) => updateConfig('initialCapital', parseFloat(e.target.value) || 0)}
                   />
                 </div>
-
-                <div className="space-y-2">
-                  <Label>Position Size</Label>
-                  <div className="flex gap-2">
-                    <Input 
-                      type="number" 
-                      value={config.positionSize} 
-                      onChange={e => updateConfig('positionSize', Number(e.target.value))}
-                      className="flex-1"
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label>Position Size</Label>
+                    <Input
+                      type="number"
+                      value={config.positionSize}
+                      onChange={(e) => updateConfig('positionSize', parseFloat(e.target.value) || 0)}
                     />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Size Type</Label>
                     <Select 
                       value={config.positionSizeType} 
-                      onValueChange={v => updateConfig('positionSizeType', v)}
+                      onValueChange={(v) => updateConfig('positionSizeType', v)}
                     >
-                      <SelectTrigger className="w-[100px]">
+                      <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="percent">%</SelectItem>
-                        <SelectItem value="fixed">Fixed</SelectItem>
+                        <SelectItem value="percent">% of Equity</SelectItem>
+                        <SelectItem value="fixed">Fixed Contracts</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
-
-                <div className="space-y-2">
-                  <Label>Pyramiding (max positions)</Label>
-                  <Input 
-                    type="number" 
-                    value={config.pyramiding} 
-                    onChange={e => updateConfig('pyramiding', Number(e.target.value))}
-                    min={1}
-                  />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label>Commission ($)</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={config.commission}
+                      onChange={(e) => updateConfig('commission', parseFloat(e.target.value) || 0)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Slippage (pts)</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={config.slippage}
+                      onChange={(e) => updateConfig('slippage', parseFloat(e.target.value) || 0)}
+                    />
+                  </div>
                 </div>
+                {scriptType === 'ninjascript' && (
+                  <div className="space-y-2">
+                    <Label>Tick Size</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={config.tickSize}
+                      onChange={(e) => updateConfig('tickSize', parseFloat(e.target.value) || 0.25)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Minimum price movement (e.g., 0.25 for ES, 0.01 for stocks)
+                    </p>
+                  </div>
+                )}
               </CardContent>
             </Card>
 
-            {/* Costs */}
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-lg">Trading Costs</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label>Commission ($ per trade)</Label>
-                  <Input 
-                    type="number" 
-                    step="0.01"
-                    value={config.commission} 
-                    onChange={e => updateConfig('commission', Number(e.target.value))}
-                  />
-                </div>
+            {/* Advanced Tools - only for Pine Script for now */}
+            {scriptType === 'pine' && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-lg">Advanced Tools</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" className="w-full justify-start">
+                        <TrendingUp className="w-4 h-4 mr-2" />
+                        Parameter Optimizer
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+                      <DialogHeader>
+                        <DialogTitle>Strategy Optimizer</DialogTitle>
+                        <DialogDescription>
+                          Find optimal parameter values for your strategy
+                        </DialogDescription>
+                      </DialogHeader>
+                      <StrategyOptimizer
+                        code={code}
+                        symbol={symbol}
+                        startDate={startDate}
+                        endDate={endDate}
+                        config={config}
+                      />
+                    </DialogContent>
+                  </Dialog>
 
-                <div className="space-y-2">
-                  <Label>Slippage (ticks)</Label>
-                  <Input 
-                    type="number" 
-                    step="0.1"
-                    value={config.slippage} 
-                    onChange={e => updateConfig('slippage', Number(e.target.value))}
-                  />
-                </div>
-              </CardContent>
-            </Card>
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" className="w-full justify-start">
+                        <TrendingDown className="w-4 h-4 mr-2" />
+                        Walk-Forward Analysis
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+                      <DialogHeader>
+                        <DialogTitle>Walk-Forward Optimization</DialogTitle>
+                        <DialogDescription>
+                          Test strategy robustness with rolling optimization windows
+                        </DialogDescription>
+                      </DialogHeader>
+                      <WalkForwardOptimizer
+                        code={code}
+                        symbol={symbol}
+                        startDate={startDate}
+                        endDate={endDate}
+                        config={config}
+                      />
+                    </DialogContent>
+                  </Dialog>
 
-            {/* Strategy Optimizer */}
-            <StrategyOptimizer
-              code={code}
-              symbol={symbol}
-              startDate={startDate}
-              endDate={endDate}
-              config={config}
-              onApplyBest={(fast, slow) => {
-                const newCode = code
-                  .replace(/fastLength\s*=\s*input\.int\(\d+/, `fastLength = input.int(${fast}`)
-                  .replace(/slowLength\s*=\s*input\.int\(\d+/, `slowLength = input.int(${slow}`);
-                setCode(newCode);
-                toast.success(`Applied: Fast SMA = ${fast}, Slow SMA = ${slow}`);
-              }}
-            />
-
-            {/* Walk-Forward Optimization */}
-            <WalkForwardOptimizer
-              code={code}
-              symbol={symbol}
-              startDate={startDate}
-              endDate={endDate}
-              config={config}
-            />
-
-            {/* Monte Carlo Simulation */}
-            {backtestResult && backtestResult.result.trades.length > 0 && (
-              <MonteCarloSimulator
-                trades={backtestResult.result.trades.map((t: any) => ({
-                  pnl: t.pnl,
-                  entryTime: t.entryTime,
-                  exitTime: t.exitTime,
-                  side: t.side || 'long',
-                }))}
-                initialCapital={config.initialCapital}
-              />
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" className="w-full justify-start">
+                        <AlertCircle className="w-4 h-4 mr-2" />
+                        Monte Carlo Simulation
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+                      <DialogHeader>
+                        <DialogTitle>Monte Carlo Simulation</DialogTitle>
+                        <DialogDescription>
+                          Analyze risk and potential outcomes through randomized trade sequences
+                        </DialogDescription>
+                      </DialogHeader>
+                      <MonteCarloSimulator
+                        trades={backtestResult?.result?.trades || []}
+                        initialCapital={config.initialCapital}
+                      />
+                    </DialogContent>
+                  </Dialog>
+                </CardContent>
+              </Card>
             )}
 
             {/* Quick Stats */}
@@ -505,32 +672,52 @@ export default function Backtester() {
                   <CardTitle className="text-lg">Quick Stats</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="text-center p-3 bg-muted rounded-lg">
-                      <div className={`text-2xl font-bold ${backtestResult.metrics.totalPnl >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                        ${backtestResult.metrics.totalPnl.toFixed(0)}
-                      </div>
-                      <div className="text-xs text-muted-foreground">Total P&L</div>
+                  <div className="grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <p className="text-muted-foreground">Total P&L</p>
+                      <p className={`font-bold ${backtestResult.metrics.totalPnl >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                        ${backtestResult.metrics.totalPnl?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </p>
                     </div>
-                    <div className="text-center p-3 bg-muted rounded-lg">
-                      <div className="text-2xl font-bold text-foreground">
-                        {backtestResult.metrics.winRate.toFixed(1)}%
-                      </div>
-                      <div className="text-xs text-muted-foreground">Win Rate</div>
+                    <div>
+                      <p className="text-muted-foreground">ROI</p>
+                      <p className={`font-bold ${backtestResult.metrics.roi >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                        {backtestResult.metrics.roi?.toFixed(2)}%
+                      </p>
                     </div>
-                    <div className="text-center p-3 bg-muted rounded-lg">
-                      <div className="text-2xl font-bold text-foreground">
-                        {backtestResult.metrics.profitFactor === Infinity ? '∞' : backtestResult.metrics.profitFactor.toFixed(2)}
-                      </div>
-                      <div className="text-xs text-muted-foreground">Profit Factor</div>
+                    <div>
+                      <p className="text-muted-foreground">Win Rate</p>
+                      <p className="font-bold">{backtestResult.metrics.winRate?.toFixed(1)}%</p>
                     </div>
-                    <div className="text-center p-3 bg-muted rounded-lg">
-                      <div className="text-2xl font-bold text-red-500">
-                        -{backtestResult.metrics.maxDrawdownPercent.toFixed(1)}%
-                      </div>
-                      <div className="text-xs text-muted-foreground">Max Drawdown</div>
+                    <div>
+                      <p className="text-muted-foreground">Max Drawdown</p>
+                      <p className="font-bold text-red-500">
+                        {backtestResult.metrics.maxDrawdownPercent?.toFixed(2)}%
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Sharpe Ratio</p>
+                      <p className="font-bold">{backtestResult.metrics.sharpeRatio?.toFixed(2)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Total Trades</p>
+                      <p className="font-bold">{backtestResult.metrics.totalTrades}</p>
                     </div>
                   </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Sign In Prompt */}
+            {!user && (
+              <Card className="border-dashed">
+                <CardContent className="pt-6 text-center">
+                  <p className="text-sm text-muted-foreground mb-3">
+                    Sign in to save backtests and access your history
+                  </p>
+                  <Button asChild size="sm">
+                    <a href={getLoginUrl()}>Sign In</a>
+                  </Button>
                 </CardContent>
               </Card>
             )}
@@ -538,7 +725,6 @@ export default function Backtester() {
         </div>
       </div>
 
-      {/* Risk Disclosure Footer */}
       <RiskDisclosureFooter />
     </div>
   );

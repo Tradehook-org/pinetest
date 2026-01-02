@@ -16,13 +16,17 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// Strategies table - stores Pine Script strategy code
+// Script type enum for Pine Script and NinjaScript support
+export const scriptTypeEnum = mysqlEnum("scriptType", ["pine", "ninjascript"]);
+
+// Strategies table - stores Pine Script and NinjaScript strategy code
 export const strategies = mysqlTable("strategies", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("userId").notNull(),
   name: varchar("name", { length: 255 }).notNull(),
   description: text("description"),
   code: text("code").notNull(),
+  scriptType: mysqlEnum("scriptType", ["pine", "ninjascript"]).default("pine").notNull(),
   isPublic: int("isPublic").default(0).notNull(),
   shareId: varchar("shareId", { length: 32 }).unique(),  // Unique share ID for public links
   viewCount: int("viewCount").default(0).notNull(),       // Track how many times strategy was viewed
@@ -40,6 +44,7 @@ export const backtests = mysqlTable("backtests", {
   userId: int("userId").notNull(),
   strategyId: int("strategyId"),
   strategyCode: text("strategyCode").notNull(),
+  scriptType: mysqlEnum("scriptType", ["pine", "ninjascript"]).default("pine").notNull(),
   symbol: varchar("symbol", { length: 20 }).notNull(),
   startDate: timestamp("startDate").notNull(),
   endDate: timestamp("endDate").notNull(),

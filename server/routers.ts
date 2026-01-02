@@ -4,6 +4,8 @@ import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
 import { z } from "zod";
 import { parsePineScript, validatePineScript, PINE_SCRIPT_BUILTINS, PINE_SCRIPT_KEYWORDS } from "./pineParser";
+import { parseNinjaScript, validateNinjaScript } from "./backtesting/ninjascript-parser";
+import { runNinjaScriptBacktest, NinjaBacktestConfig } from "./ninjaScriptEngine";
 import { fetchHistoricalData, getAllSymbols, SUPPORTED_SYMBOLS } from "./dataService";
 import { runBacktest, BacktestConfig } from "./backtestEngine";
 import { calculateMetrics, getTradeDistribution, formatMetricsForDisplay } from "./metrics";
@@ -43,6 +45,116 @@ export const appRouter = router({
       functions: PINE_SCRIPT_BUILTINS,
       keywords: PINE_SCRIPT_KEYWORDS,
     })),
+  }),
+
+  // NinjaScript validation and parsing
+  ninjascript: router({
+    validate: publicProcedure
+      .input(z.object({ code: z.string() }))
+      .mutation(({ input }) => {
+        return validateNinjaScript(input.code);
+      }),
+
+    parse: publicProcedure
+      .input(z.object({ code: z.string() }))
+      .mutation(({ input }) => {
+        return parseNinjaScript(input.code);
+      }),
+
+    backtest: publicProcedure
+      .input(z.object({
+        code: z.string(),
+        symbol: z.string(),
+        startDate: z.string(),
+        endDate: z.string(),
+        config: z.object({
+          initialCapital: z.number(),
+          positionSize: z.number(),
+          positionSizeType: z.enum(['percent', 'fixed']),
+          commission: z.number(),
+          slippage: z.number(),
+          tickSize: z.number().optional(),
+        }),
+        useSampleData: z.boolean().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        // Validate NinjaScript first
+        const validation = validateNinjaScript(input.code);
+        if (!validation.isValid) {
+          return {
+            success: false,
+            error: 'Invalid NinjaScript',
+            parseErrors: validation.errors,
+          };
+        }
+
+        // Fetch historical data
+        const dataResult = await fetchHistoricalData(
+          input.symbol,
+          new Date(input.startDate),
+          new Date(input.endDate),
+          { useSampleData: input.useSampleData }
+        );
+
+        if (!dataResult.success || dataResult.data.length === 0) {
+          return {
+            success: false,
+            error: dataResult.error || 'No historical data available',
+          };
+        }
+
+        // Run NinjaScript backtest
+        const ninjaConfig: NinjaBacktestConfig = {
+          initialCapital: input.config.initialCapital,
+          positionSize: input.config.positionSize,
+          positionSizeType: input.config.positionSizeType,
+          commission: input.config.commission,
+          slippage: input.config.slippage,
+          tickSize: input.config.tickSize || 0.25, // Default tick size for ES
+        };
+
+        const backtestResult = runNinjaScriptBacktest(
+          input.code,
+          dataResult.data,
+          input.symbol,
+          ninjaConfig
+        );
+
+        // Calculate metrics using existing metrics calculator
+        const metrics = calculateMetrics(
+          {
+            trades: backtestResult.trades.map(t => ({
+              ...t,
+              orderType: t.orderType as 'market' | 'limit' | 'stop' | 'stop_limit',
+            })),
+            equityCurve: backtestResult.equityCurve,
+            finalEquity: backtestResult.finalEquity,
+            totalTrades: backtestResult.totalTrades,
+            winningTrades: backtestResult.winningTrades,
+            losingTrades: backtestResult.losingTrades,
+            totalPnl: backtestResult.totalPnl,
+            totalCommission: backtestResult.totalCommission,
+            totalSlippage: backtestResult.totalSlippage,
+            maxDrawdown: backtestResult.maxDrawdown,
+            maxDrawdownPercent: backtestResult.maxDrawdownPercent,
+            startDate: backtestResult.startDate,
+            endDate: backtestResult.endDate,
+          },
+          input.config.initialCapital
+        );
+        const distribution = getTradeDistribution(backtestResult.trades as any);
+        const formattedMetrics = formatMetricsForDisplay(metrics);
+
+        return {
+          success: true,
+          result: backtestResult,
+          metrics,
+          distribution,
+          formattedMetrics,
+          dataSource: dataResult.source,
+          parseResult: backtestResult.parseResult,
+        };
+      }),
   }),
 
   // Historical data

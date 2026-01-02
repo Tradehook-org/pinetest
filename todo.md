@@ -216,3 +216,36 @@
 - [x] Add setup guide/instructions
 - [x] Add "Deploy to TradeHook" button on Backtester page
 - [x] Link to TradeHook.org for account setup
+
+## NinjaScript Strategy Tester Feature
+- [x] Update database schema to add scriptType column to strategies table
+- [x] Create NinjaScript parser (server/backtesting/ninjascript-parser.ts)
+- [x] Parse class inheritance (Strategy/Indicator)
+- [x] Parse OnStateChange() state machine blocks
+- [x] Parse OnBarUpdate() entry/exit logic
+- [x] Extract NinjaScriptProperty attributes and defaults
+- [x] Create NinjaScript validator
+- [x] Validate proper class inheritance
+- [x] Validate required OnStateChange method
+- [x] Warn on missing CurrentBar guard
+- [x] Validate Series<T> initialization timing
+- [x] Update backtest engine for NinjaScript execution
+- [x] Add scriptType parameter to engine
+- [x] Map NinjaScript order methods (EnterLong, ExitLong, etc.)
+- [x] Support SetStopLoss and SetProfitTarget
+- [x] Handle Calculate.OnBarClose mode
+- [x] Add Monaco editor language toggle (Pine Script / NinjaScript)
+- [x] Implement C# syntax highlighting for NinjaScript mode
+- [x] Add NinjaScript code snippets and autocomplete
+- [x] Create sample NinjaScript strategies
+- [x] SMA Crossover (NinjaScript)
+- [x] RSI Mean Reversion (NinjaScript)
+- [x] MACD Momentum (NinjaScript)
+- [x] Bollinger Band Breakout (NinjaScript)
+- [x] Update UI for script type selection
+- [x] Add script type selector in Backtester page
+- [x] Update strategy save/load with scriptType field
+- [x] Show appropriate samples based on script type
+- [x] Write vitest tests for NinjaScript parser
+- [x] Write vitest tests for NinjaScript validation
+- [x] Write vitest tests for NinjaScript backtest execution
