@@ -160,3 +160,15 @@
 - [x] Show share statistics (views, clones)
 - [x] Add copy-to-clipboard for share links
 - [x] Create Discover page to browse public strategies
+
+## Walk-Forward Optimization Feature
+- [x] Create walk-forward optimization engine
+- [x] Split data into in-sample (training) and out-of-sample (testing) periods
+- [x] Run optimization on in-sample data to find best parameters
+- [x] Validate parameters on out-of-sample data
+- [x] Support multiple walk-forward windows (rolling optimization)
+- [x] Calculate walk-forward efficiency ratio
+- [x] Create walk-forward optimization UI component
+- [x] Display in-sample vs out-of-sample performance comparison
+- [x] Show parameter stability across windows
+- [x] Calculate robustness score and overfitting risk assessment

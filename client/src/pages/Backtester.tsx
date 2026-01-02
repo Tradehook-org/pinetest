@@ -20,6 +20,7 @@ import YearlyBreakdown from '@/components/YearlyBreakdown';
 import TradeDistributionChart from '@/components/TradeDistributionChart';
 import ExportButtons from '@/components/ExportButtons';
 import StrategyOptimizer from '@/components/StrategyOptimizer';
+import { WalkForwardOptimizer } from '@/components/WalkForwardOptimizer';
 
 const DEFAULT_CODE = `//@version=5
 strategy("My Strategy", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
@@ -447,6 +448,15 @@ export default function Backtester() {
                 setCode(newCode);
                 toast.success(`Applied: Fast SMA = ${fast}, Slow SMA = ${slow}`);
               }}
+            />
+
+            {/* Walk-Forward Optimization */}
+            <WalkForwardOptimizer
+              code={code}
+              symbol={symbol}
+              startDate={startDate}
+              endDate={endDate}
+              config={config}
             />
 
             {/* Quick Stats */}

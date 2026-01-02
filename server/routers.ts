@@ -7,6 +7,7 @@ import { parsePineScript, validatePineScript, PINE_SCRIPT_BUILTINS, PINE_SCRIPT_
 import { fetchHistoricalData, getAllSymbols, SUPPORTED_SYMBOLS } from "./dataService";
 import { runBacktest, BacktestConfig } from "./backtestEngine";
 import { calculateMetrics, getTradeDistribution, formatMetricsForDisplay } from "./metrics";
+import { WalkForwardEngine, WalkForwardConfig, ParameterRange } from "./walkForwardEngine";
 import { getDb } from "./db";
 import { strategies, backtests, trades, deployments, users } from "../drizzle/schema";
 import { eq, desc } from "drizzle-orm";
@@ -131,6 +132,74 @@ export const appRouter = router({
           dataSource: dataResult.source,
           parseResult,
         };
+      }),
+
+    // Walk-forward optimization
+    walkForward: publicProcedure
+      .input(z.object({
+        code: z.string(),
+        symbol: z.string(),
+        startDate: z.string(),
+        endDate: z.string(),
+        config: z.object({
+          initialCapital: z.number(),
+          positionSize: z.number(),
+          positionSizeType: z.enum(['percent', 'fixed']),
+          commission: z.number(),
+          slippage: z.number(),
+          pyramiding: z.number(),
+        }),
+        walkForwardConfig: z.object({
+          numWindows: z.number().min(2).max(10),
+          inSampleRatio: z.number().min(0.5).max(0.9),
+          parameterRanges: z.array(z.object({
+            name: z.string(),
+            min: z.number(),
+            max: z.number(),
+            step: z.number(),
+          })),
+        }),
+        useSampleData: z.boolean().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        // Fetch historical data
+        const dataResult = await fetchHistoricalData(
+          input.symbol,
+          new Date(input.startDate),
+          new Date(input.endDate),
+          { useSampleData: input.useSampleData }
+        );
+
+        if (!dataResult.success || dataResult.data.length === 0) {
+          return {
+            success: false,
+            error: dataResult.error || 'No historical data available',
+          };
+        }
+
+        // Run walk-forward optimization
+        const engine = new WalkForwardEngine();
+        const wfConfig: WalkForwardConfig = {
+          numWindows: input.walkForwardConfig.numWindows,
+          inSampleRatio: input.walkForwardConfig.inSampleRatio,
+          parameterRanges: input.walkForwardConfig.parameterRanges as ParameterRange[],
+          backtestConfig: input.config,
+          symbol: input.symbol,
+        };
+
+        try {
+          const result = await engine.run(dataResult.data, input.code, wfConfig);
+          return {
+            success: true,
+            result,
+            dataSource: dataResult.source,
+          };
+        } catch (error) {
+          return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Walk-forward optimization failed',
+          };
+        }
       }),
 
     // Save backtest to database
