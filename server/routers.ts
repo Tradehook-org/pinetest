@@ -181,7 +181,7 @@ export const appRouter = router({
           strategyId = newStrategy.id;
         }
 
-        // Save backtest
+        // Save backtest with equity curve and trade counts
         const [newBacktest] = await db.insert(backtests)
           .values({
             strategyId,
@@ -195,6 +195,10 @@ export const appRouter = router({
             commission: String(input.config.commission),
             slippage: String(input.config.slippage),
             metrics: input.metrics,
+            equityCurve: input.result.equityCurve || [],
+            tradesCount: input.metrics.totalTrades || 0,
+            winningTrades: input.metrics.winningTrades || 0,
+            losingTrades: input.metrics.losingTrades || 0,
             status: 'completed',
             completedAt: new Date(),
           })
@@ -234,6 +238,58 @@ export const appRouter = router({
         .orderBy(desc(backtests.createdAt))
         .limit(50);
     }),
+
+    // Get single backtest with trades
+    getById: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) return null;
+
+        const [backtest] = await db.select()
+          .from(backtests)
+          .where(eq(backtests.id, input.id))
+          .limit(1);
+
+        if (!backtest || backtest.userId !== ctx.user.id) return null;
+
+        // Get trades for this backtest
+        const backtestTrades = await db.select()
+          .from(trades)
+          .where(eq(trades.backtestId, input.id))
+          .orderBy(desc(trades.entryTime));
+
+        return {
+          ...backtest,
+          trades: backtestTrades,
+        };
+      }),
+
+    // Delete a backtest
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error('Database not available');
+
+        // Verify ownership
+        const [backtest] = await db.select()
+          .from(backtests)
+          .where(eq(backtests.id, input.id))
+          .limit(1);
+
+        if (!backtest || backtest.userId !== ctx.user.id) {
+          throw new Error('Backtest not found');
+        }
+
+        // Delete trades first
+        await db.delete(trades).where(eq(trades.backtestId, input.id));
+        
+        // Delete backtest
+        await db.delete(backtests).where(eq(backtests.id, input.id));
+
+        return { success: true };
+      }),
   }),
 
   // Strategy management

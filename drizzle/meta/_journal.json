@@ -15,6 +15,13 @@
       "when": 1767347331132,
       "tag": "0001_eager_bill_hollister",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1767349485542,
+      "tag": "0002_nice_masked_marvel",
+      "breakpoints": true
     }
   ]
 }

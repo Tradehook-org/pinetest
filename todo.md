@@ -102,3 +102,12 @@
 - [x] Write vitest tests for data symbols API
 - [ ] Write vitest tests for strategy CRUD
 - [ ] Write vitest tests for authentication flow
+
+## Save Backtest Results Feature
+- [x] Update database schema with backtest results table
+- [x] Add server procedure to save backtest results
+- [x] Add server procedure to retrieve user's backtest history
+- [x] Modify Backtester page to save results after running
+- [x] Update History page to display saved results with full details
+- [x] Add ability to view detailed results from History page
+- [x] Add delete backtest functionality

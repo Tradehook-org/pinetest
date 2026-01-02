@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'wouter';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
@@ -12,13 +13,59 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { ArrowLeft, Loader2, TrendingUp, TrendingDown, Calendar, DollarSign, Home, ExternalLink } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { toast } from 'sonner';
+import { 
+  ArrowLeft, 
+  Loader2, 
+  TrendingUp, 
+  TrendingDown, 
+  Calendar, 
+  DollarSign, 
+  Home, 
+  ExternalLink,
+  Eye,
+  Trash2,
+  BarChart3,
+  Activity
+} from 'lucide-react';
+import PerformanceMetrics from '@/components/PerformanceMetrics';
+import EquityChart from '@/components/EquityChart';
+import TradeTable from '@/components/TradeTable';
+import MonthlyHeatmap from '@/components/MonthlyHeatmap';
 
 export default function History() {
   const { user, loading: authLoading } = useAuth();
+  const [selectedBacktestId, setSelectedBacktestId] = useState<number | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState('results');
 
-  const { data: backtests, isLoading } = trpc.backtest.list.useQuery(undefined, {
+  const { data: backtests, isLoading, refetch } = trpc.backtest.list.useQuery(undefined, {
     enabled: !!user,
+  });
+
+  const { data: backtestDetail, isLoading: isLoadingDetail } = trpc.backtest.getById.useQuery(
+    { id: selectedBacktestId! },
+    { enabled: !!selectedBacktestId && isDetailOpen }
+  );
+
+  const deleteMutation = trpc.backtest.delete.useMutation({
+    onSuccess: () => {
+      toast.success('Backtest deleted');
+      refetch();
+      setIsDetailOpen(false);
+      setSelectedBacktestId(null);
+    },
+    onError: (error) => {
+      toast.error(`Failed to delete: ${error.message}`);
+    },
   });
 
   const formatCurrency = (value: string | number) => {
@@ -29,6 +76,18 @@ export default function History() {
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     }).format(num);
+  };
+
+  const handleViewDetails = (backtestId: number) => {
+    setSelectedBacktestId(backtestId);
+    setIsDetailOpen(true);
+    setActiveTab('results');
+  };
+
+  const handleDelete = (backtestId: number) => {
+    if (confirm('Are you sure you want to delete this backtest?')) {
+      deleteMutation.mutate({ id: backtestId });
+    }
   };
 
   if (authLoading) {
@@ -73,6 +132,21 @@ export default function History() {
       </div>
     );
   }
+
+  // Prepare detail data for components
+  const detailMetrics = backtestDetail?.metrics as any;
+  const detailEquityCurve = backtestDetail?.equityCurve as any[] || [];
+  const detailTrades = backtestDetail?.trades?.map((t: any) => ({
+    ...t,
+    entryTime: new Date(t.entryTime).getTime(),
+    exitTime: t.exitTime ? new Date(t.exitTime).getTime() : null,
+    entryPrice: parseFloat(t.entryPrice),
+    exitPrice: t.exitPrice ? parseFloat(t.exitPrice) : null,
+    quantity: parseFloat(t.quantity),
+    pnl: t.pnl ? parseFloat(t.pnl) : 0,
+    pnlPercent: t.pnlPercent ? parseFloat(t.pnlPercent) : 0,
+    direction: t.side,
+  })) || [];
 
   return (
     <div className="min-h-screen bg-background">
@@ -130,8 +204,10 @@ export default function History() {
                       <TableHead className="text-right">Capital</TableHead>
                       <TableHead className="text-right">P&L</TableHead>
                       <TableHead className="text-right">ROI</TableHead>
+                      <TableHead className="text-right">Trades</TableHead>
                       <TableHead className="text-right">Win Rate</TableHead>
                       <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -140,9 +216,10 @@ export default function History() {
                       const pnl = metrics?.totalPnl || 0;
                       const roi = metrics?.roi || 0;
                       const winRate = metrics?.winRate || 0;
+                      const totalTrades = backtest.tradesCount || metrics?.totalTrades || 0;
                       
                       return (
-                        <TableRow key={backtest.id}>
+                        <TableRow key={backtest.id} className="hover:bg-muted/50">
                           <TableCell className="font-medium">
                             {new Date(backtest.createdAt).toLocaleDateString()}
                           </TableCell>
@@ -151,7 +228,7 @@ export default function History() {
                               {backtest.symbol}
                             </span>
                           </TableCell>
-                          <TableCell className="text-muted-foreground">
+                          <TableCell className="text-muted-foreground text-sm">
                             {new Date(backtest.startDate).toLocaleDateString()} - {new Date(backtest.endDate).toLocaleDateString()}
                           </TableCell>
                           <TableCell className="text-right font-mono">
@@ -162,6 +239,9 @@ export default function History() {
                           </TableCell>
                           <TableCell className={`text-right font-mono ${roi >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                             {roi.toFixed(2)}%
+                          </TableCell>
+                          <TableCell className="text-right font-mono">
+                            {totalTrades}
                           </TableCell>
                           <TableCell className="text-right font-mono">
                             {winRate.toFixed(1)}%
@@ -176,6 +256,28 @@ export default function History() {
                             }`}>
                               {backtest.status}
                             </span>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => handleViewDetails(backtest.id)}
+                                title="View details"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-destructive hover:text-destructive"
+                                onClick={() => handleDelete(backtest.id)}
+                                title="Delete"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       );
@@ -204,6 +306,85 @@ export default function History() {
           </Card>
         )}
       </div>
+
+      {/* Detail Modal */}
+      <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BarChart3 className="w-5 h-5" />
+              Backtest Details
+              {backtestDetail && (
+                <span className="text-muted-foreground font-normal text-sm ml-2">
+                  {backtestDetail.symbol} | {new Date(backtestDetail.createdAt).toLocaleDateString()}
+                </span>
+              )}
+            </DialogTitle>
+            <DialogDescription>
+              View detailed performance metrics, equity curve, and trade history.
+            </DialogDescription>
+          </DialogHeader>
+
+          {isLoadingDetail ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : backtestDetail && detailMetrics ? (
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
+              <TabsList className="grid w-full grid-cols-4">
+                <TabsTrigger value="results">Results</TabsTrigger>
+                <TabsTrigger value="equity">Equity Curve</TabsTrigger>
+                <TabsTrigger value="trades">Trades</TabsTrigger>
+                <TabsTrigger value="monthly">Monthly</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="results" className="mt-4">
+                <PerformanceMetrics metrics={detailMetrics} />
+              </TabsContent>
+              
+              <TabsContent value="equity" className="mt-4">
+                {detailEquityCurve.length > 0 ? (
+                  <EquityChart 
+                    equityCurve={detailEquityCurve} 
+                    initialCapital={parseFloat(String(backtestDetail.initialCapital))}
+                  />
+                ) : (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <Activity className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                    <p>Equity curve data not available for this backtest.</p>
+                  </div>
+                )}
+              </TabsContent>
+              
+              <TabsContent value="trades" className="mt-4">
+                {detailTrades.length > 0 ? (
+                  <TradeTable trades={detailTrades} />
+                ) : (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <Activity className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                    <p>No trade data available for this backtest.</p>
+                  </div>
+                )}
+              </TabsContent>
+              
+              <TabsContent value="monthly" className="mt-4">
+                {detailMetrics.monthlyReturns ? (
+                  <MonthlyHeatmap monthlyReturns={detailMetrics.monthlyReturns} />
+                ) : (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <Calendar className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                    <p>Monthly returns data not available for this backtest.</p>
+                  </div>
+                )}
+              </TabsContent>
+            </Tabs>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <p>Failed to load backtest details.</p>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,4 +1,6 @@
 import { useState, useCallback, useMemo } from 'react';
+import { useAuth } from '@/_core/hooks/useAuth';
+import { getLoginUrl } from '@/const';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -71,16 +73,28 @@ export default function Backtester() {
   });
   const [activeTab, setActiveTab] = useState('results');
   const [backtestResult, setBacktestResult] = useState<any>(null);
+  const [isSaved, setIsSaved] = useState(false);
 
+  const { user } = useAuth();
   const { data: symbols } = trpc.data.getSymbols.useQuery();
   const { data: samples } = trpc.samples.list.useQuery();
 
   const validateMutation = trpc.pine.validate.useMutation();
+  const saveMutation = trpc.backtest.save.useMutation({
+    onSuccess: () => {
+      setIsSaved(true);
+      toast.success('Backtest saved to history!');
+    },
+    onError: (error) => {
+      toast.error(`Failed to save: ${error.message}`);
+    },
+  });
   const backtestMutation = trpc.backtest.run.useMutation({
     onSuccess: (data) => {
       if (data.success) {
         setBacktestResult(data);
         setActiveTab('results');
+        setIsSaved(false); // Reset saved state for new backtest
         toast.success('Backtest completed successfully!');
       } else {
         toast.error(data.error || 'Backtest failed');
@@ -120,7 +134,32 @@ export default function Backtester() {
     setConfig(prev => ({ ...prev, [key]: value }));
   }, []);
 
+  const handleSaveBacktest = useCallback(() => {
+    if (!backtestResult || !user) {
+      if (!user) {
+        toast.error('Please sign in to save backtests');
+      }
+      return;
+    }
+
+    // Extract strategy name from code
+    const nameMatch = code.match(/strategy\(["']([^"']+)["']/);
+    const strategyName = nameMatch ? nameMatch[1] : 'Unnamed Strategy';
+
+    saveMutation.mutate({
+      strategyName,
+      code,
+      symbol,
+      startDate,
+      endDate,
+      config,
+      result: backtestResult.result,
+      metrics: backtestResult.metrics,
+    });
+  }, [backtestResult, user, code, symbol, startDate, endDate, config, saveMutation]);
+
   const isLoading = backtestMutation.isPending;
+  const isSaving = saveMutation.isPending;
 
   return (
     <div className="min-h-screen bg-background">
@@ -148,6 +187,24 @@ export default function Backtester() {
                 {isLoading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Play className="w-4 h-4 mr-2" />}
                 Run Backtest
               </Button>
+              {backtestResult && (
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={handleSaveBacktest} 
+                  disabled={isSaving || isSaved || !user}
+                  title={!user ? 'Sign in to save backtests' : isSaved ? 'Already saved' : 'Save to history'}
+                >
+                  {isSaving ? (
+                    <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  ) : isSaved ? (
+                    <CheckCircle2 className="w-4 h-4 mr-2 text-green-500" />
+                  ) : (
+                    <Save className="w-4 h-4 mr-2" />
+                  )}
+                  {isSaved ? 'Saved' : 'Save'}
+                </Button>
+              )}
             </div>
           </div>
         </div>

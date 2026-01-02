@@ -46,6 +46,12 @@ export const backtests = mysqlTable("backtests", {
   slippage: decimal("slippage", { precision: 10, scale: 4 }).default("0").notNull(),
   // Performance metrics stored as JSON
   metrics: json("metrics"),
+  // Equity curve data for charting
+  equityCurve: json("equityCurve"),
+  // Trade summary for quick display
+  tradesCount: int("tradesCount").default(0),
+  winningTrades: int("winningTrades").default(0),
+  losingTrades: int("losingTrades").default(0),
   status: mysqlEnum("status", ["pending", "running", "completed", "failed"]).default("pending").notNull(),
   errorMessage: text("errorMessage"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
