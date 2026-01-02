@@ -56,8 +56,9 @@
 - [x] Symbol selector for futures contracts
 
 ### Export Features
-- [ ] Export results to CSV
-- [ ] Export results to PDF
+- [x] Export results to CSV
+- [x] Export results to PDF
+- [x] Add export buttons to backtest results page
 
 ### TradeHook Integration
 - [ ] "Deploy to TradeHook" button
@@ -89,6 +90,11 @@
 - [x] Fixed TradeTable toUpperCase error on undefined direction
 - [ ] Fix trade direction in backtest engine (showing UNKNOWN)
 - [ ] Add real market data integration
+
+## Navigation & UX
+- [x] Add back-to-home navigation on all pages
+- [x] Add external link to PineMart (pinemart.manus.space)
+- [x] Add external link to TradeHook (tradehook.org)
 
 ## Testing
 - [x] Write vitest tests for backtest engine

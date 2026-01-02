@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode } from 'lucide-react';
+import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalLink, Home } from 'lucide-react';
 
 export default function Strategies() {
   const { user, loading: authLoading } = useAuth();
@@ -114,15 +114,34 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
               <Link href="/">
-                <Button variant="ghost" size="sm">
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back
-                </Button>
+                <button className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors">
+                  <Home className="w-5 h-5" />
+                </button>
               </Link>
               <div>
                 <h1 className="text-2xl font-bold text-foreground">My Strategies</h1>
                 <p className="text-sm text-muted-foreground">Manage your saved Pine Script strategies</p>
               </div>
+              <nav className="hidden md:flex items-center gap-4 ml-8">
+                <a 
+                  href="https://pinemart.manus.space" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
+                >
+                  PineMart
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <a 
+                  href="https://tradehook.org" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
+                >
+                  TradeHook
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </nav>
             </div>
             <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
               <DialogTrigger asChild>

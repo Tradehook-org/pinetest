@@ -7,12 +7,14 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
-import { Play, Save, Download, Rocket, Loader2, AlertCircle, CheckCircle2, TrendingUp, TrendingDown } from 'lucide-react';
+import { Play, Save, Download, Rocket, Loader2, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Home, ExternalLink } from 'lucide-react';
+import { Link } from 'wouter';
 import PineEditor from '@/components/PineEditor';
 import PerformanceMetrics from '@/components/PerformanceMetrics';
 import EquityChart from '@/components/EquityChart';
 import TradeTable from '@/components/TradeTable';
 import MonthlyHeatmap from '@/components/MonthlyHeatmap';
+import ExportButtons from '@/components/ExportButtons';
 
 const DEFAULT_CODE = `//@version=5
 strategy("My Strategy", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
@@ -126,9 +128,16 @@ export default function Backtester() {
       <header className="border-b border-border bg-card">
         <div className="container py-4">
           <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-foreground">Pine Script Backtester</h1>
-              <p className="text-sm text-muted-foreground">Test and validate your TradingView strategies</p>
+            <div className="flex items-center gap-4">
+              <Link href="/">
+                <button className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors">
+                  <Home className="w-5 h-5" />
+                </button>
+              </Link>
+              <div>
+                <h1 className="text-2xl font-bold text-foreground">Pine Script Backtester</h1>
+                <p className="text-sm text-muted-foreground">Test and validate your TradingView strategies</p>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={handleValidate} disabled={validateMutation.isPending}>
@@ -179,12 +188,21 @@ export default function Backtester() {
               <Card>
                 <CardContent className="pt-6">
                   <Tabs value={activeTab} onValueChange={setActiveTab}>
-                    <TabsList className="grid w-full grid-cols-4">
+                    <div className="flex items-center justify-between mb-4">
+                      <TabsList className="grid grid-cols-4">
                       <TabsTrigger value="results">Results</TabsTrigger>
                       <TabsTrigger value="equity">Equity Curve</TabsTrigger>
                       <TabsTrigger value="trades">Trades</TabsTrigger>
-                      <TabsTrigger value="monthly">Monthly</TabsTrigger>
-                    </TabsList>
+                        <TabsTrigger value="monthly">Monthly</TabsTrigger>
+                      </TabsList>
+                      <ExportButtons 
+                        metrics={backtestResult.metrics} 
+                        trades={backtestResult.result.trades}
+                        symbol={symbol}
+                        startDate={startDate}
+                        endDate={endDate}
+                      />
+                    </div>
                     <TabsContent value="results" className="mt-4">
                       <PerformanceMetrics metrics={backtestResult.metrics} />
                     </TabsContent>

@@ -17,7 +17,8 @@ import {
   Rocket,
   FileCode,
   History,
-  Settings
+  Settings,
+  ExternalLink
 } from 'lucide-react';
 
 export default function Home() {
@@ -85,6 +86,24 @@ export default function Home() {
               <Link href="/history" className="text-muted-foreground hover:text-foreground transition-colors">
                 History
               </Link>
+              <a 
+                href="https://pinemart.manus.space" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
+              >
+                PineMart
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              <a 
+                href="https://tradehook.org" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
+              >
+                TradeHook
+                <ExternalLink className="w-3 h-3" />
+              </a>
             </nav>
             <div className="flex items-center gap-3">
               {loading ? (
@@ -314,9 +333,27 @@ if (longCondition)
               <Link href="/history" className="hover:text-foreground transition-colors">
                 History
               </Link>
+              <a 
+                href="https://pinemart.manus.space" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="hover:text-foreground transition-colors flex items-center gap-1"
+              >
+                PineMart
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              <a 
+                href="https://tradehook.org" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="hover:text-foreground transition-colors flex items-center gap-1"
+              >
+                TradeHook
+                <ExternalLink className="w-3 h-3" />
+              </a>
             </div>
             <div className="text-sm text-muted-foreground">
-              Powered by TradeHook
+              Powered by <a href="https://tradehook.org" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">TradeHook</a>
             </div>
           </div>
         </div>
