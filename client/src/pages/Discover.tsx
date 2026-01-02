@@ -1,5 +1,6 @@
 import { Link } from 'wouter';
 import { trpc } from '@/lib/trpc';
+import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2, FileCode, ExternalLink, Home, Eye, Download, User, Search } from 'lucide-react';
@@ -8,6 +9,14 @@ import { Input } from '@/components/ui/input';
 import { useState, useMemo } from 'react';
 
 export default function Discover() {
+  // SEO: Set canonical URL and page meta
+  useCanonical('/discover');
+  usePageMeta({
+    title: 'Discover Strategies',
+    description: 'Browse and clone public Pine Script and NinjaScript trading strategies shared by the community. Find proven strategies to backtest.',
+    keywords: 'public strategies, Pine Script library, trading strategy marketplace, community strategies, strategy sharing'
+  });
+
   const [searchQuery, setSearchQuery] = useState('');
   
   const { data: strategies, isLoading } = trpc.strategy.listPublic.useQuery({

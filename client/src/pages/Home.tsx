@@ -1,5 +1,6 @@
 import { Link } from 'wouter';
 import { useAuth } from '@/_core/hooks/useAuth';
+import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import { getLoginUrl } from '@/const';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,6 +25,14 @@ import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 
 export default function Home() {
   const { user, loading } = useAuth();
+  
+  // SEO: Set canonical URL and page meta
+  useCanonical('/');
+  usePageMeta({
+    title: 'Pine Script Strategy Backtester',
+    description: 'Backtest Pine Script and NinjaScript trading strategies with historical data. Get performance metrics, equity curves, and deploy to TradeHook for live trading.',
+    keywords: 'Pine Script, backtesting, TradingView, NinjaScript, NinjaTrader, trading strategy, backtest, algorithmic trading, TradeHook, futures trading'
+  });
 
   const features = [
     {

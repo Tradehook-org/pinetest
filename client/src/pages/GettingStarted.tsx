@@ -1,5 +1,6 @@
 import { Home, ExternalLink, ChevronRight, Code2, Download, Zap, CheckCircle2, ArrowRight, Webhook, Settings, Play, BookOpen } from 'lucide-react';
 import { Link } from 'wouter';
+import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -9,6 +10,14 @@ const NINJATRADER_AFFILIATE_URL = 'https://ninjatraderus.pxf.io/MA4jPM';
 const TRADINGVIEW_AFFILIATE_URL = 'https://www.tradingview.com/?aff_id=160052&aff_sub=MTMGBS&source=Tradehook';
 
 export default function GettingStarted() {
+  // SEO: Set canonical URL and page meta
+  useCanonical('/getting-started');
+  usePageMeta({
+    title: 'Getting Started Guide',
+    description: 'Learn how to export your backtested strategies to NinjaTrader or TradingView for live trading with TradeHook webhook integration.',
+    keywords: 'getting started, strategy export, live trading, TradeHook, webhook, NinjaTrader setup, TradingView alerts'
+  });
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="border-b border-border bg-card">

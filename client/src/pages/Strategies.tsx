@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
+import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { getLoginUrl } from '@/const';
@@ -13,6 +14,14 @@ import { Plus, Edit, Trash2, Play, Code, ArrowLeft, Loader2, FileCode, ExternalL
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 
 export default function Strategies() {
+  // SEO: Set canonical URL and page meta
+  useCanonical('/strategies');
+  usePageMeta({
+    title: 'My Strategies',
+    description: 'Manage your saved Pine Script and NinjaScript trading strategies. Create, edit, share, and organize your algorithmic trading strategies.',
+    keywords: 'trading strategies, Pine Script library, NinjaScript strategies, strategy management, algorithmic trading'
+  });
+
   const { user, loading: authLoading } = useAuth();
   const [newStrategyName, setNewStrategyName] = useState('');
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);

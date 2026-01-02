@@ -18,9 +18,18 @@ import {
   ChevronRight, BarChart3, Target, Zap
 } from 'lucide-react';
 import { Link } from 'wouter';
+import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 
 export default function Profile() {
+  // SEO: Set canonical URL and page meta
+  useCanonical('/profile');
+  usePageMeta({
+    title: 'My Profile',
+    description: 'Manage your trading profile, view strategy statistics, and customize your backtesting preferences.',
+    keywords: 'user profile, trading statistics, strategy management, backtesting preferences'
+  });
+
   const { user, isLoading: authLoading } = useAuth() as any;
   const [defaultSymbol, setDefaultSymbol] = useState('ES');
   const [defaultCapital, setDefaultCapital] = useState('100000');

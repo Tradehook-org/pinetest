@@ -1,5 +1,6 @@
 import { Home, ExternalLink, Download, BarChart3, Zap, Shield, Code2, TrendingUp } from 'lucide-react';
 import { Link } from 'wouter';
+import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
@@ -40,6 +41,14 @@ const features = [
 ];
 
 export default function NinjaTrader() {
+  // SEO: Set canonical URL and page meta
+  useCanonical('/ninjatrader');
+  usePageMeta({
+    title: 'NinjaTrader Partnership',
+    description: 'Our backtester supports NinjaScript (C#) strategies for seamless NinjaTrader integration. Download the free platform and start trading.',
+    keywords: 'NinjaTrader, NinjaScript, futures trading, trading platform, strategy development, automated trading'
+  });
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="border-b border-border bg-card">

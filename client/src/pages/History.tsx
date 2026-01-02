@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Link } from 'wouter';
+import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { getLoginUrl } from '@/const';
@@ -47,6 +48,14 @@ import MonthlyHeatmap from '@/components/MonthlyHeatmap';
 import BacktestComparison from '@/components/BacktestComparison';
 
 export default function History() {
+  // SEO: Set canonical URL and page meta
+  useCanonical('/history');
+  usePageMeta({
+    title: 'Backtest History',
+    description: 'View and compare your past backtest results. Analyze performance trends, compare strategies, and track your trading system development.',
+    keywords: 'backtest history, strategy comparison, trading performance, backtest results, strategy analysis'
+  });
+
   const { user, loading: authLoading } = useAuth();
   const [selectedBacktestId, setSelectedBacktestId] = useState<number | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);

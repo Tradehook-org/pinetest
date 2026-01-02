@@ -1,5 +1,6 @@
 import { Home, ExternalLink, Download, BarChart3, Zap, Code2, TrendingUp, LineChart, Bell } from 'lucide-react';
 import { Link } from 'wouter';
+import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
@@ -40,6 +41,14 @@ const features = [
 ];
 
 export default function TradingView() {
+  // SEO: Set canonical URL and page meta
+  useCanonical('/tradingview');
+  usePageMeta({
+    title: 'TradingView Partnership',
+    description: 'Our backtester is powered by Pine Script, TradingView\'s scripting language. Get free access to advanced charts and join 90+ million traders.',
+    keywords: 'TradingView, Pine Script, charting platform, trading charts, technical analysis, stock charts'
+  });
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="border-b border-border bg-card">

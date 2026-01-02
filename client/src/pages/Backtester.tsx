@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { Play, Save, Download, Rocket, Loader2, AlertCircle, CheckCircle2, TrendingUp, TrendingDown, Home, ExternalLink, Database, Cloud, TestTube, Code2 } from 'lucide-react';
 import { Link } from 'wouter';
+import { useCanonical, usePageMeta } from '@/hooks/useCanonical';
 import StrategyEditor, { ScriptType } from '@/components/StrategyEditor';
 import PerformanceMetrics from '@/components/PerformanceMetrics';
 import EquityChart from '@/components/EquityChart';
@@ -65,6 +66,14 @@ interface BacktestConfig {
 }
 
 export default function Backtester() {
+  // SEO: Set canonical URL and page meta
+  useCanonical('/backtest');
+  usePageMeta({
+    title: 'Strategy Backtester',
+    description: 'Backtest your Pine Script and NinjaScript trading strategies with historical futures data. Analyze performance metrics and optimize parameters.',
+    keywords: 'backtest, Pine Script, NinjaScript, strategy testing, trading simulator, futures backtesting'
+  });
+
   const [scriptType, setScriptType] = useState<ScriptType>('pine');
   const [code, setCode] = useState(DEFAULT_PINE_CODE);
   const [symbol, setSymbol] = useState('ES');

@@ -338,3 +338,17 @@
 - [x] Add meta description tag (50-160 characters)
 - [x] Add meta keywords tag
 - [x] Update index.html with proper SEO meta tags
+
+## Schema.org Structured Data
+- [ ] Add JSON-LD SoftwareApplication schema to index.html
+- [ ] Include application name, description, and category
+- [ ] Add offers (free pricing) and operating system info
+- [ ] Include aggregate rating placeholder
+- [ ] Add Organization schema for TradeHook
+
+## Sitemap and Canonical URLs
+- [x] Create sitemap.xml with all pages
+- [x] Add canonical URL to index.html
+- [x] Create useCanonical hook for dynamic canonical URLs
+- [x] Add canonical tags to all page components (Home, Backtester, Strategies, History, TradingView, NinjaTrader, GettingStarted, Profile, Discover)
+- [x] Add robots.txt with sitemap reference
