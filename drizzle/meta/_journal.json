@@ -1,0 +1,62 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1767347194585,
+      "tag": "0000_unknown_deadpool",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1767347331132,
+      "tag": "0001_eager_bill_hollister",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1767349485542,
+      "tag": "0002_nice_masked_marvel",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1767351581883,
+      "tag": "0003_curved_wolfsbane",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1767354749513,
+      "tag": "0004_tiresome_matthew_murdock",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1767387842290,
+      "tag": "0005_amazing_doctor_strange",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1767388136158,
+      "tag": "0006_chunky_jetstream",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1767388507131,
+      "tag": "0007_good_bromley",
+      "breakpoints": true
+    }
+  ]
+}

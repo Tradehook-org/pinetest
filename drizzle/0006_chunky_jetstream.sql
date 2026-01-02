@@ -1,0 +1,23 @@
+CREATE TABLE `scheduled_backtests` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`userId` int NOT NULL,
+	`strategyId` int NOT NULL,
+	`name` varchar(255) NOT NULL,
+	`symbol` varchar(20) NOT NULL,
+	`initialCapital` decimal(15,2) NOT NULL,
+	`positionSize` decimal(10,4) NOT NULL,
+	`commission` decimal(10,4) NOT NULL DEFAULT '0',
+	`slippage` decimal(10,4) NOT NULL DEFAULT '0',
+	`scheduleType` enum('daily','weekly','monthly') NOT NULL DEFAULT 'daily',
+	`scheduleTime` varchar(10) NOT NULL DEFAULT '09:00',
+	`scheduleDayOfWeek` int,
+	`scheduleDayOfMonth` int,
+	`lookbackDays` int NOT NULL DEFAULT 30,
+	`isEnabled` int NOT NULL DEFAULT 1,
+	`lastRunAt` timestamp,
+	`nextRunAt` timestamp,
+	`lastBacktestId` int,
+	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	CONSTRAINT `scheduled_backtests_id` PRIMARY KEY(`id`)
+);

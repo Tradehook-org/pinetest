@@ -1,0 +1,12 @@
+# Pine Script Strategy Backtester
+# https://pinebacktester.com
+
+User-agent: *
+Allow: /
+
+# Sitemap location
+Sitemap: https://pinebacktester.com/sitemap.xml
+
+# Disallow admin/private paths
+Disallow: /api/
+Disallow: /404
