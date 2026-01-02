@@ -1,7 +1,46 @@
+import { ExternalLink } from 'lucide-react';
+
+const NINJATRADER_AFFILIATE_URL = 'https://ninjatraderus.pxf.io/MA4jPM';
+
 export function RiskDisclosureFooter() {
   return (
     <footer className="bg-gray-950 border-t border-gray-800 mt-auto">
       <div className="container mx-auto px-4 py-8">
+        {/* Partner Section */}
+        <div className="border-b border-gray-800 pb-8 mb-8">
+          <div className="text-center mb-6">
+            <p className="text-gray-400 text-sm uppercase tracking-wider mb-4">Our Recommended Trading Platform</p>
+          </div>
+          <div className="flex flex-col md:flex-row items-center justify-center gap-8">
+            <a 
+              href={NINJATRADER_AFFILIATE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:opacity-80 transition-opacity"
+            >
+              <img 
+                src="/partners/ninjatrader-ecosystem-orange.svg" 
+                alt="NinjaTrader Ecosystem Partner" 
+                className="h-12 w-auto"
+              />
+            </a>
+            <div className="text-center md:text-left max-w-md">
+              <p className="text-gray-300 text-sm mb-2">
+                NinjaTrader® is our #1 recommended trading platform preferred by traders worldwide.
+              </p>
+              <a 
+                href={NINJATRADER_AFFILIATE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-teal-400 hover:text-teal-300 text-sm font-medium"
+              >
+                Get Started for FREE
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          </div>
+        </div>
+
         <div className="text-center mb-6">
           <p className="text-gray-400 text-sm">
             © 2026 TradeHook by MTM Global Solutions LLC. All rights reserved.
@@ -56,12 +95,23 @@ export function RiskDisclosureFooter() {
           </div>
           
           <div>
+            <h4 className="text-gray-400 font-semibold mb-2">NinjaTrader Disclosure:</h4>
             <p className="text-gray-600">
               NinjaTrader® is a registered trademark of NinjaTrader Group, LLC. No NinjaTrader company has any 
               affiliation with the owner, developer, or provider of the products or services described herein, or 
               any interest, ownership or otherwise, in any such product or service, or endorses, recommends or 
               approves any such product or service.
             </p>
+          </div>
+
+          <div className="pt-4 border-t border-gray-800">
+            <div className="flex flex-wrap justify-center gap-4 text-gray-500">
+              <a href="/ninjatrader" className="hover:text-gray-400 transition-colors">NinjaTrader Partnership</a>
+              <span>•</span>
+              <a href="https://tradehook.org" target="_blank" rel="noopener noreferrer" className="hover:text-gray-400 transition-colors">TradeHook</a>
+              <span>•</span>
+              <a href="https://pinemart.manus.space" target="_blank" rel="noopener noreferrer" className="hover:text-gray-400 transition-colors">PineMart</a>
+            </div>
           </div>
         </div>
       </div>

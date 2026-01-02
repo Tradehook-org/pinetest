@@ -249,3 +249,68 @@
 - [x] Write vitest tests for NinjaScript parser
 - [x] Write vitest tests for NinjaScript validation
 - [x] Write vitest tests for NinjaScript backtest execution
+
+## Enhanced Advanced Backtesting Tools
+
+### Parameter Optimizer Enhancements
+- [ ] Add optimization method selector (Grid Search, Random Search, Genetic Algorithm)
+- [ ] Implement Genetic Algorithm optimizer with crossover and mutation
+- [ ] Add Random Search with configurable iterations
+- [ ] Add multi-objective optimization (optimize for multiple metrics)
+- [ ] Add parameter correlation analysis
+- [ ] Display optimization progress with estimated time remaining
+- [ ] Add 3D surface plot for two-parameter optimization
+- [ ] Export optimization results to CSV
+
+### Walk-Forward Analysis Enhancements
+- [ ] Add analysis mode selector (Rolling, Anchored, Expanding Window)
+- [ ] Implement Anchored Walk-Forward (fixed start, expanding in-sample)
+- [ ] Implement Expanding Window mode
+- [ ] Add custom window size configuration (days, weeks, months)
+- [ ] Add out-of-sample performance degradation analysis
+- [ ] Calculate parameter stability score across windows
+- [ ] Add regime detection for different market conditions
+- [ ] Display walk-forward equity curve overlay
+
+### Monte Carlo Simulation Enhancements
+- [ ] Add simulation method selector (Trade Shuffle, Bootstrap, Block Bootstrap)
+- [ ] Implement Block Bootstrap for preserving trade clustering
+- [ ] Add Parametric Monte Carlo using return distribution fitting
+- [ ] Add drawdown duration analysis
+- [ ] Calculate expected shortfall (CVaR) at multiple confidence levels
+- [ ] Add Kelly Criterion optimal position sizing calculation
+- [ ] Add risk of ruin calculator with custom thresholds
+- [ ] Display confidence bands on equity curve
+
+### New Tool: Sensitivity Analysis
+- [ ] Create Sensitivity Analysis component
+- [ ] Analyze impact of individual parameters on performance
+- [ ] Create tornado chart for parameter sensitivity
+- [ ] Calculate parameter elasticity (% change in metric per % change in param)
+- [ ] Identify most influential parameters
+- [ ] Add breakeven analysis for key parameters
+
+### New Tool: Stress Testing
+- [ ] Create Stress Testing component
+- [ ] Simulate flash crash scenarios (-10%, -20%, -30% drops)
+- [ ] Simulate high volatility regimes (2x, 3x normal volatility)
+- [ ] Simulate gap scenarios (overnight gaps)
+- [ ] Simulate liquidity crisis (increased slippage)
+- [ ] Simulate correlation breakdown scenarios
+- [ ] Display stress test results with survival probability
+
+### UI Improvements
+- [ ] Create unified Advanced Tools panel with tabs
+- [ ] Add tool comparison view
+- [ ] Add export all analysis results button
+- [ ] Add preset configurations for common analysis scenarios
+
+
+## NinjaTrader Ecosystem Compliance
+- [x] Copy NinjaTrader logos to public assets folder
+- [x] Update RiskDisclosureFooter with NinjaTrader-specific disclaimers
+- [x] Add NinjaTrader Ecosystem logo to NinjaScript editor section
+- [x] Create dedicated NinjaTrader partner/integration page (/ninjatrader)
+- [x] Add NinjaTrader Partner section to landing page footer
+- [x] Include affiliate link (https://ninjatraderus.pxf.io/MA4jPM) in CTAs
+- [x] Add route for NinjaTrader page in App.tsx

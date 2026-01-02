@@ -293,6 +293,53 @@ if (longCondition)
         </div>
       </section>
 
+      {/* NinjaTrader Partner Section */}
+      <section className="py-16 bg-gradient-to-b from-background to-gray-900/50">
+        <div className="container">
+          <div className="text-center mb-8">
+            <p className="text-sm text-muted-foreground uppercase tracking-wider mb-2">Our Recommended Trading Platform</p>
+          </div>
+          <div className="flex flex-col md:flex-row items-center justify-center gap-8 max-w-4xl mx-auto">
+            <a 
+              href="https://ninjatraderus.pxf.io/MA4jPM" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="hover:opacity-80 transition-opacity"
+            >
+              <img 
+                src="/partners/ninjatrader-ecosystem-orange.svg" 
+                alt="NinjaTrader Ecosystem Partner" 
+                className="h-14 w-auto"
+              />
+            </a>
+            <div className="text-center md:text-left max-w-lg">
+              <p className="text-muted-foreground mb-3">
+                NinjaTrader® is our #1 recommended trading platform preferred by traders worldwide. 
+                Our backtester fully supports NinjaScript (C#) strategies.
+              </p>
+              <div className="flex flex-wrap justify-center md:justify-start gap-3">
+                <a 
+                  href="https://ninjatraderus.pxf.io/MA4jPM" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                >
+                  <Button variant="outline" size="sm" className="gap-1">
+                    Get Started Free
+                    <ExternalLink className="w-3 h-3" />
+                  </Button>
+                </a>
+                <Link href="/ninjatrader">
+                  <Button variant="ghost" size="sm" className="gap-1">
+                    Learn More
+                    <ChevronRight className="w-3 h-3" />
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* CTA Section */}
       <section className="py-20">
         <div className="container">

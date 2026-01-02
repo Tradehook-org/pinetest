@@ -11,6 +11,7 @@ import History from "./pages/History";
 import PublicStrategy from "./pages/PublicStrategy";
 import Discover from "./pages/Discover";
 import Profile from "./pages/Profile";
+import NinjaTrader from "./pages/NinjaTrader";
 
 function Router() {
   return (
@@ -22,6 +23,7 @@ function Router() {
       <Route path={"/strategy/:shareId"} component={PublicStrategy} />
       <Route path={"/discover"} component={Discover} />
       <Route path={"/profile"} component={Profile} />
+      <Route path={"/ninjatrader"} component={NinjaTrader} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

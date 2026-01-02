@@ -351,6 +351,22 @@ export default function Backtester() {
                         NinjaScript
                       </Button>
                     </div>
+                    {/* NinjaTrader Ecosystem Badge */}
+                    {scriptType === 'ninjascript' && (
+                      <a 
+                        href="https://ninjatraderus.pxf.io/MA4jPM" 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+                        title="NinjaTrader Ecosystem Partner"
+                      >
+                        <img 
+                          src="/partners/ninjatrader-ecosystem-orange.svg" 
+                          alt="NinjaTrader Ecosystem" 
+                          className="h-6 w-auto"
+                        />
+                      </a>
+                    )}
                   </div>
                   <Select onValueChange={(id) => {
                     if (scriptType === 'pine') {
