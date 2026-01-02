@@ -15,8 +15,10 @@ import { RiskDisclosureFooter } from '@/components/RiskDisclosureFooter';
 import { LanguageFilter, useLanguageFilter, LanguageFilterValue } from '@/components/LanguageFilter';
 import { SortSelector, useSortPreference, SortOption } from '@/components/SortSelector';
 import { Pagination, usePagination } from '@/components/Pagination';
-import { BulkActions, exportToJson, exportToCsv } from '@/components/BulkActions';
+import { BulkActions, exportToJson, exportToCsv, exportToExcel, exportToPdf } from '@/components/BulkActions';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DeleteConfirmationDialog } from '@/components/DeleteConfirmationDialog';
+import { useUndoDelete } from '@/hooks/useUndoDelete';
 
 export default function Strategies() {
   // SEO: Set canonical URL and page meta
@@ -99,6 +101,23 @@ export default function Strategies() {
 
   // Bulk actions state
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+
+  // Undo delete functionality
+  const { trackDeletion } = useUndoDelete({
+    itemType: 'strategies',
+    onRestore: async (items) => {
+      // Re-create the strategies
+      for (const item of items) {
+        await saveMutation.mutateAsync({
+          name: item.data.name,
+          code: item.data.code,
+          description: item.data.description || undefined,
+        });
+      }
+      refetch();
+    },
+  });
 
   const toggleStrategySelection = (id: number) => {
     setSelectedStrategies(prev => {
@@ -182,16 +201,30 @@ export default function Strategies() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedStrategies, strategies, languageFilter, searchQuery]);
 
-  const handleBulkDelete = async () => {
+  const handleBulkDelete = () => {
     if (selectedStrategies.size === 0) return;
+    setIsDeleteDialogOpen(true);
+  };
+
+  const confirmBulkDelete = async () => {
+    if (selectedStrategies.size === 0 || !strategies) return;
     setIsBulkDeleting(true);
     try {
       const ids = Array.from(selectedStrategies);
+      // Store deleted items for undo
+      const deletedItems = strategies
+        .filter(s => selectedStrategies.has(s.id))
+        .map(s => ({ id: s.id, data: s }));
+      
       for (const id of ids) {
         await deleteMutation.mutateAsync({ id });
       }
-      toast.success(`Deleted ${selectedStrategies.size} strategies`);
+      
+      // Track deletion for undo
+      trackDeletion(deletedItems);
+      
       setSelectedStrategies(new Set());
+      setIsDeleteDialogOpen(false);
       refetch();
     } catch (error) {
       toast.error('Failed to delete some strategies');
@@ -212,6 +245,30 @@ export default function Strategies() {
     const selected = strategies.filter(s => selectedStrategies.has(s.id));
     exportToCsv(selected, `strategies-${new Date().toISOString().split('T')[0]}`);
     toast.success(`Exported ${selected.length} strategies as CSV`);
+  };
+
+  const handleBulkExportExcel = () => {
+    if (!strategies) return;
+    const selected = strategies.filter(s => selectedStrategies.has(s.id));
+    exportToExcel(selected, `strategies-${new Date().toISOString().split('T')[0]}`, 'Strategies');
+    toast.success(`Exported ${selected.length} strategies as Excel`);
+  };
+
+  const handleBulkExportPdf = () => {
+    if (!strategies) return;
+    const selected = strategies.filter(s => selectedStrategies.has(s.id));
+    exportToPdf(
+      selected,
+      `strategies-${new Date().toISOString().split('T')[0]}`,
+      'Trading Strategies Report',
+      [
+        { key: 'name', label: 'Name' },
+        { key: 'description', label: 'Description' },
+        { key: 'scriptType', label: 'Type', format: (v) => v === 'ninjascript' ? 'NinjaScript' : 'Pine Script' },
+        { key: 'viewCount', label: 'Views' },
+        { key: 'updatedAt', label: 'Last Updated', format: (v) => v ? new Date(v).toLocaleDateString() : '' },
+      ]
+    );
   };
 
   const handleCreateStrategy = () => {
@@ -432,6 +489,8 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
               onDelete={handleBulkDelete}
               onExportJson={handleBulkExportJson}
               onExportCsv={handleBulkExportCsv}
+              onExportExcel={handleBulkExportExcel}
+              onExportPdf={handleBulkExportPdf}
               onClearSelection={() => setSelectedStrategies(new Set())}
               isDeleting={isBulkDeleting}
               itemType="strategies"
@@ -685,6 +744,16 @@ strategy("${newStrategyName}", overlay=true, default_qty_type=strategy.percent_o
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <DeleteConfirmationDialog
+        isOpen={isDeleteDialogOpen}
+        onOpenChange={setIsDeleteDialogOpen}
+        onConfirm={confirmBulkDelete}
+        itemCount={selectedStrategies.size}
+        itemType="strategies"
+        isDeleting={isBulkDeleting}
+      />
 
       {/* Risk Disclosure Footer */}
       <RiskDisclosureFooter />

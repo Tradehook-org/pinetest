@@ -3,6 +3,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -16,13 +17,16 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useState } from 'react';
-import { Trash2, Download, ChevronDown, FileJson, FileSpreadsheet, X } from 'lucide-react';
+import { Trash2, Download, ChevronDown, FileJson, FileSpreadsheet, X, FileText, Table } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 interface BulkActionsProps {
   selectedCount: number;
   onDelete: () => void;
   onExportJson: () => void;
   onExportCsv: () => void;
+  onExportExcel?: () => void;
+  onExportPdf?: () => void;
   onClearSelection: () => void;
   isDeleting?: boolean;
   itemType?: string;
@@ -33,6 +37,8 @@ export function BulkActions({
   onDelete,
   onExportJson,
   onExportCsv,
+  onExportExcel,
+  onExportPdf,
   onClearSelection,
   isDeleting = false,
   itemType = 'items',
@@ -77,6 +83,21 @@ export function BulkActions({
                 <FileSpreadsheet className="h-4 w-4" />
                 Export as CSV
               </DropdownMenuItem>
+              {onExportExcel && (
+                <DropdownMenuItem onClick={onExportExcel} className="gap-2">
+                  <Table className="h-4 w-4" />
+                  Export as Excel (.xlsx)
+                </DropdownMenuItem>
+              )}
+              {onExportPdf && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={onExportPdf} className="gap-2">
+                    <FileText className="h-4 w-4" />
+                    Export as PDF Report
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -163,6 +184,103 @@ export function exportToCsv<T extends Record<string, any>>(data: T[], filename: 
   const csv = csvRows.join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   downloadBlob(blob, `${filename}.csv`);
+}
+
+export function exportToExcel<T extends Record<string, any>>(data: T[], filename: string, sheetName = 'Data') {
+  if (data.length === 0) return;
+
+  // Flatten all objects
+  const flatData = data.map(item => flattenObject(item));
+  
+  // Create worksheet
+  const ws = XLSX.utils.json_to_sheet(flatData);
+  
+  // Create workbook
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  
+  // Generate Excel file
+  const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  const blob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  downloadBlob(blob, `${filename}.xlsx`);
+}
+
+export function exportToPdf<T extends Record<string, any>>(
+  data: T[], 
+  filename: string, 
+  title: string,
+  columns: { key: string; label: string; format?: (value: any) => string }[]
+) {
+  if (data.length === 0) return;
+
+  // Create HTML content for PDF
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="UTF-8">
+      <title>${title}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        h1 { color: #333; margin-bottom: 20px; }
+        .meta { color: #666; margin-bottom: 20px; font-size: 14px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th { background-color: #14b8a6; color: white; padding: 12px 8px; text-align: left; font-size: 12px; }
+        td { padding: 10px 8px; border-bottom: 1px solid #ddd; font-size: 11px; }
+        tr:nth-child(even) { background-color: #f9f9f9; }
+        .positive { color: #22c55e; }
+        .negative { color: #ef4444; }
+        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #ddd; font-size: 12px; color: #666; }
+      </style>
+    </head>
+    <body>
+      <h1>${title}</h1>
+      <div class="meta">
+        <p>Generated: ${new Date().toLocaleString()}</p>
+        <p>Total Records: ${data.length}</p>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            ${columns.map(col => `<th>${col.label}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          ${data.map(item => {
+            const flat = flattenObject(item);
+            return `<tr>
+              ${columns.map(col => {
+                const value = flat[col.key];
+                const formatted = col.format ? col.format(value) : (value ?? '');
+                const numValue = parseFloat(String(value));
+                const colorClass = !isNaN(numValue) && col.key.toLowerCase().includes('roi') || col.key.toLowerCase().includes('pnl') || col.key.toLowerCase().includes('profit')
+                  ? (numValue >= 0 ? 'positive' : 'negative')
+                  : '';
+                return `<td class="${colorClass}">${formatted}</td>`;
+              }).join('')}
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+      <div class="footer">
+        <p>Pine Script Strategy Backtester - PineTest</p>
+        <p>This report is for informational purposes only. Past performance is not indicative of future results.</p>
+      </div>
+    </body>
+    </html>
+  `;
+
+  // Open in new window for printing/saving as PDF
+  const printWindow = window.open('', '_blank');
+  if (printWindow) {
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
+    printWindow.focus();
+    // Trigger print dialog after content loads
+    printWindow.onload = () => {
+      printWindow.print();
+    };
+  }
 }
 
 function flattenObject(obj: Record<string, any>, prefix = ''): Record<string, any> {

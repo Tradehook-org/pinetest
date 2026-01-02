@@ -440,3 +440,23 @@
 - [x] Add "Losses only" preset (ROI < 0)
 - [x] Add save custom preset functionality
 - [x] Persist presets in localStorage
+
+## Confirmation Dialog for Bulk Delete
+- [x] Create DeleteConfirmationDialog component
+- [x] Add confirmation dialog to Strategies page bulk delete
+- [x] Add confirmation dialog to History page bulk delete
+- [x] Show count of items to be deleted in dialog
+
+## Undo Functionality
+- [x] Create useUndoDelete hook for managing undo state
+- [x] Store deleted items temporarily before permanent deletion
+- [x] Show undo toast notification after deletion
+- [x] Implement restore functionality within time window (10 seconds)
+- [x] Add undo to Strategies page
+- [x] Add undo to History page (with message that backtests cannot be restored)
+
+## Export Format Options
+- [x] Install xlsx library for Excel export
+- [x] Add Excel (.xlsx) export option to BulkActions
+- [x] Add PDF export option to BulkActions
+- [x] Update export dropdown with format selection

@@ -54,8 +54,10 @@ import { HistorySortSelector, useHistorySortPreference } from '@/components/Hist
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/Pagination';
 import { AdvancedFilters, AdvancedFiltersState, defaultFilters, applyAdvancedFilters } from '@/components/AdvancedFilters';
-import { BulkActions, exportToJson, exportToCsv } from '@/components/BulkActions';
+import { BulkActions, exportToJson, exportToCsv, exportToExcel, exportToPdf } from '@/components/BulkActions';
 import { FilterPresets } from '@/components/FilterPresets';
+import { DeleteConfirmationDialog } from '@/components/DeleteConfirmationDialog';
+import { useUndoDelete } from '@/hooks/useUndoDelete';
 
 export default function History() {
   // SEO: Set canonical URL and page meta
@@ -238,17 +240,41 @@ export default function History() {
 
   // Bulk actions state
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
-  const handleBulkDelete = async () => {
+  // Undo delete functionality (note: backtests cannot be fully restored, but we show the toast)
+  const { trackDeletion } = useUndoDelete({
+    itemType: 'backtests',
+    onRestore: async () => {
+      // Backtests cannot be restored as they require re-running the backtest
+      toast.error('Backtests cannot be restored. Please re-run the backtest.');
+    },
+  });
+
+  const handleBulkDelete = () => {
     if (selectedForComparison.size === 0) return;
+    setIsDeleteDialogOpen(true);
+  };
+
+  const confirmBulkDelete = async () => {
+    if (selectedForComparison.size === 0 || !backtests) return;
     setIsBulkDeleting(true);
     try {
       const ids = Array.from(selectedForComparison);
+      // Store deleted items for undo notification
+      const deletedItems = backtests
+        .filter(b => selectedForComparison.has(b.id))
+        .map(b => ({ id: b.id, data: b }));
+      
       for (const id of ids) {
         await deleteMutation.mutateAsync({ id });
       }
-      toast.success(`Deleted ${selectedForComparison.size} backtests`);
+      
+      // Track deletion (undo will show error that backtests can't be restored)
+      trackDeletion(deletedItems);
+      
       setSelectedForComparison(new Set());
+      setIsDeleteDialogOpen(false);
       refetch();
     } catch (error) {
       toast.error('Failed to delete some backtests');
@@ -287,6 +313,63 @@ export default function History() {
     });
     exportToCsv(flattenedData, `backtests-${new Date().toISOString().split('T')[0]}`);
     toast.success(`Exported ${selected.length} backtests as CSV`);
+  };
+
+  const handleBulkExportExcel = () => {
+    if (!backtests) return;
+    const selected = backtests.filter(b => selectedForComparison.has(b.id));
+    const flattenedData = selected.map(b => {
+      const metrics = b.metrics as any;
+      return {
+        id: b.id,
+        symbol: b.symbol,
+        startDate: b.startDate,
+        endDate: b.endDate,
+        initialCapital: b.initialCapital,
+        tradesCount: b.tradesCount,
+        createdAt: b.createdAt,
+        roi: metrics?.roi,
+        totalPnl: metrics?.totalPnl,
+        winRate: metrics?.winRate,
+        profitFactor: metrics?.profitFactor,
+        maxDrawdown: metrics?.maxDrawdown,
+      };
+    });
+    exportToExcel(flattenedData, `backtests-${new Date().toISOString().split('T')[0]}`, 'Backtests');
+    toast.success(`Exported ${selected.length} backtests as Excel`);
+  };
+
+  const handleBulkExportPdf = () => {
+    if (!backtests) return;
+    const selected = backtests.filter(b => selectedForComparison.has(b.id));
+    const flattenedData = selected.map(b => {
+      const metrics = b.metrics as any;
+      return {
+        symbol: b.symbol,
+        period: `${b.startDate} - ${b.endDate}`,
+        capital: b.initialCapital,
+        trades: b.tradesCount,
+        roi: metrics?.roi,
+        pnl: metrics?.totalPnl,
+        winRate: metrics?.winRate,
+        date: b.createdAt,
+      };
+    });
+    exportToPdf(
+      flattenedData,
+      `backtests-${new Date().toISOString().split('T')[0]}`,
+      'Backtest Results Report',
+      [
+        { key: 'symbol', label: 'Symbol' },
+        { key: 'period', label: 'Period' },
+        { key: 'capital', label: 'Capital', format: (v: number) => `$${v?.toLocaleString() || 0}` },
+        { key: 'trades', label: 'Trades' },
+        { key: 'roi', label: 'ROI', format: (v: number) => `${v?.toFixed(2) || 0}%` },
+        { key: 'pnl', label: 'P&L', format: (v: number) => `$${v?.toLocaleString() || 0}` },
+        { key: 'winRate', label: 'Win Rate', format: (v: number) => `${v?.toFixed(1) || 0}%` },
+        { key: 'date', label: 'Date', format: (v: string) => v ? new Date(v).toLocaleDateString() : '' },
+      ]
+    );
   };
 
   if (authLoading) {
@@ -473,6 +556,8 @@ export default function History() {
               onDelete={handleBulkDelete}
               onExportJson={handleBulkExportJson}
               onExportCsv={handleBulkExportCsv}
+              onExportExcel={handleBulkExportExcel}
+              onExportPdf={handleBulkExportPdf}
               onClearSelection={() => setSelectedForComparison(new Set())}
               isDeleting={isBulkDeleting}
               itemType="backtests"
@@ -794,6 +879,16 @@ export default function History() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <DeleteConfirmationDialog
+        isOpen={isDeleteDialogOpen}
+        onOpenChange={setIsDeleteDialogOpen}
+        onConfirm={confirmBulkDelete}
+        itemCount={selectedForComparison.size}
+        itemType="backtests"
+        isDeleting={isBulkDeleting}
+      />
 
       {/* Risk Disclosure Footer */}
       <RiskDisclosureFooter />
