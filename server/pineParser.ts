@@ -365,16 +365,69 @@ class PineScriptParser {
     this.parseConditionalSignals();
   }
 
+  // Map to store variable assignments for condition resolution
+  private conditionVariables: Map<string, string> = new Map();
+
+  private parseConditionVariables(): void {
+    // Parse variable assignments that contain conditions
+    // Look for lines like: varName = condition (where condition contains crossover, crossunder, and, or, comparisons)
+    const lines = this.code.split('\n');
+    
+    for (const line of lines) {
+      // Match: varName = expression (with crossover/crossunder or and/or)
+      const match = line.match(/^\s*(\w+)\s*=\s*(.+)$/);
+      if (!match) continue;
+      
+      const varName = match[1].trim();
+      let condition = match[2].trim();
+      
+      // Skip if this is an indicator assignment (ta.sma, ta.ema, ta.rsi, etc.)
+      if (condition.match(/^ta\.(sma|ema|rsi|macd|bb|atr|tr|highest|lowest)/)) {
+        continue;
+      }
+      
+      // Skip if this is an input assignment
+      if (condition.match(/^input\./)) {
+        continue;
+      }
+      
+      // Only capture if it looks like a condition (contains crossover, crossunder, and, or, or comparison operators)
+      if (!condition.match(/(crossover|crossunder|ta\.crossover|ta\.crossunder|\s+and\s+|\s+or\s+|>|<|>=|<=|==|!=)/)) {
+        continue;
+      }
+      
+      // Normalize the condition
+      condition = condition.replace(/ta\.crossover/g, 'crossover');
+      condition = condition.replace(/ta\.crossunder/g, 'crossunder');
+      
+      this.conditionVariables.set(varName, condition);
+    }
+  }
+
+  private resolveCondition(condition: string): string {
+    // If the condition is a variable name, resolve it
+    if (this.conditionVariables.has(condition)) {
+      return this.conditionVariables.get(condition)!;
+    }
+    return condition;
+  }
+
   private parseConditionalSignals(): void {
+    // First, parse all condition variable assignments
+    this.parseConditionVariables();
+
     // Look for crossover/crossunder conditions with optional 'and' compound conditions
     // Pattern: if condition\n    strategy.entry
     const ifBlockRegex = /if\s+([^\n]+)\s*\n\s*strategy\.entry\s*\(\s*["']([^"']+)["']\s*,\s*strategy\.(long|short)/g;
 
     let match;
     while ((match = ifBlockRegex.exec(this.code)) !== null) {
-      const fullCondition = match[1].trim();
+      const rawCondition = match[1].trim();
       const entryId = match[2];
       const side = match[3];
+      
+      // Resolve the condition (in case it's a variable reference)
+      let fullCondition = this.resolveCondition(rawCondition);
       
       // Find the signal with this id and update its condition
       const signalIndex = this.signals.findIndex(s => 
