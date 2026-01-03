@@ -686,46 +686,93 @@ export class BacktestEngine {
     if (condition === 'true') return true;
     if (condition === 'false') return false;
 
-    // Parse crossover conditions
+    // Parse compound conditions with 'and'
+    if (condition.includes(' and ')) {
+      const parts = condition.split(' and ');
+      return parts.every(part => this.evaluateCondition(part.trim(), index));
+    }
+
+    // Parse compound conditions with 'or'
+    if (condition.includes(' or ')) {
+      const parts = condition.split(' or ');
+      return parts.some(part => this.evaluateCondition(part.trim(), index));
+    }
+
+    // Parse crossover conditions - supports both indicator series and numeric thresholds
     const crossoverMatch = condition.match(/crossover\(([^,]+),\s*([^)]+)\)/);
     if (crossoverMatch) {
       const series1Name = crossoverMatch[1].trim();
-      const series2Name = crossoverMatch[2].trim();
+      const series2Value = crossoverMatch[2].trim();
       const series1 = this.getSeriesValue(series1Name);
-      const series2 = this.getSeriesValue(series2Name);
+      
+      // Check if series2 is a numeric threshold
+      const numericThreshold = parseFloat(series2Value);
+      if (!isNaN(numericThreshold)) {
+        // Crossover with numeric threshold: series crosses above the number
+        if (series1 && index > 0 && !isNaN(series1[index]) && !isNaN(series1[index - 1])) {
+          return series1[index] > numericThreshold && series1[index - 1] <= numericThreshold;
+        }
+        return false;
+      }
+      
+      // Otherwise, it's a crossover between two series
+      const series2 = this.getSeriesValue(series2Value);
       if (series1 && series2) {
         return IndicatorCalculator.crossover(series1, series2, index);
       }
     }
 
-    // Parse crossunder conditions
+    // Parse crossunder conditions - supports both indicator series and numeric thresholds
     const crossunderMatch = condition.match(/crossunder\(([^,]+),\s*([^)]+)\)/);
     if (crossunderMatch) {
       const series1Name = crossunderMatch[1].trim();
-      const series2Name = crossunderMatch[2].trim();
+      const series2Value = crossunderMatch[2].trim();
       const series1 = this.getSeriesValue(series1Name);
-      const series2 = this.getSeriesValue(series2Name);
+      
+      // Check if series2 is a numeric threshold
+      const numericThreshold = parseFloat(series2Value);
+      if (!isNaN(numericThreshold)) {
+        // Crossunder with numeric threshold: series crosses below the number
+        if (series1 && index > 0 && !isNaN(series1[index]) && !isNaN(series1[index - 1])) {
+          return series1[index] < numericThreshold && series1[index - 1] >= numericThreshold;
+        }
+        return false;
+      }
+      
+      // Otherwise, it's a crossunder between two series
+      const series2 = this.getSeriesValue(series2Value);
       if (series1 && series2) {
         return IndicatorCalculator.crossunder(series1, series2, index);
       }
     }
 
-    // Parse comparison conditions (e.g., rsi > 70)
-    const comparisonMatch = condition.match(/(\w+)\s*(>|<|>=|<=|==|!=)\s*([\d.]+)/);
+    // Parse comparison conditions (e.g., rsi > 70, close > ema200)
+    const comparisonMatch = condition.match(/(\w+)\s*(>|<|>=|<=|==|!=)\s*([\w.]+)/);
     if (comparisonMatch) {
       const varName = comparisonMatch[1];
       const operator = comparisonMatch[2];
-      const value = parseFloat(comparisonMatch[3]);
-      const series = this.indicators.get(varName);
-      if (series && !isNaN(series[index])) {
-        switch (operator) {
-          case '>': return series[index] > value;
-          case '<': return series[index] < value;
-          case '>=': return series[index] >= value;
-          case '<=': return series[index] <= value;
-          case '==': return series[index] === value;
-          case '!=': return series[index] !== value;
-        }
+      const rightValue = comparisonMatch[3];
+      
+      // Get left side value
+      const leftSeries = this.indicators.get(varName) || this.getSeriesValue(varName);
+      if (!leftSeries || isNaN(leftSeries[index])) return false;
+      
+      // Get right side value (could be numeric or another indicator)
+      let rightNumeric = parseFloat(rightValue);
+      if (isNaN(rightNumeric)) {
+        // It's an indicator name
+        const rightSeries = this.indicators.get(rightValue) || this.getSeriesValue(rightValue);
+        if (!rightSeries || isNaN(rightSeries[index])) return false;
+        rightNumeric = rightSeries[index];
+      }
+      
+      switch (operator) {
+        case '>': return leftSeries[index] > rightNumeric;
+        case '<': return leftSeries[index] < rightNumeric;
+        case '>=': return leftSeries[index] >= rightNumeric;
+        case '<=': return leftSeries[index] <= rightNumeric;
+        case '==': return leftSeries[index] === rightNumeric;
+        case '!=': return leftSeries[index] !== rightNumeric;
       }
     }
 

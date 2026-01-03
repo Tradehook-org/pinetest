@@ -366,11 +366,49 @@ class PineScriptParser {
   }
 
   private parseConditionalSignals(): void {
-    // Look for crossover/crossunder conditions
+    // Look for crossover/crossunder conditions with optional 'and' compound conditions
+    // Pattern: if condition\n    strategy.entry
+    const ifBlockRegex = /if\s+([^\n]+)\s*\n\s*strategy\.entry\s*\(\s*["']([^"']+)["']\s*,\s*strategy\.(long|short)/g;
+
+    let match;
+    while ((match = ifBlockRegex.exec(this.code)) !== null) {
+      const fullCondition = match[1].trim();
+      const entryId = match[2];
+      const side = match[3];
+      
+      // Find the signal with this id and update its condition
+      const signalIndex = this.signals.findIndex(s => 
+        s.id === entryId && s.type === 'entry'
+      );
+      
+      if (signalIndex >= 0) {
+        // Parse the condition - handle ta.crossover, ta.crossunder, and compound conditions
+        let parsedCondition = fullCondition;
+        
+        // Replace ta.crossover with crossover
+        parsedCondition = parsedCondition.replace(/ta\.crossover/g, 'crossover');
+        // Replace ta.crossunder with crossunder
+        parsedCondition = parsedCondition.replace(/ta\.crossunder/g, 'crossunder');
+        
+        this.signals[signalIndex].condition = parsedCondition;
+      } else {
+        // Signal not found by id, try to find by condition 'true' and matching side
+        const fallbackIndex = this.signals.findIndex(s => 
+          s.condition === 'true' && s.type === 'entry' && s.side === side
+        );
+        if (fallbackIndex >= 0) {
+          let parsedCondition = fullCondition;
+          parsedCondition = parsedCondition.replace(/ta\.crossover/g, 'crossover');
+          parsedCondition = parsedCondition.replace(/ta\.crossunder/g, 'crossunder');
+          this.signals[fallbackIndex].condition = parsedCondition;
+        }
+      }
+    }
+
+    // Also handle simple crossover/crossunder patterns (backward compatibility)
     const crossoverRegex = /if\s+ta\.crossover\s*\(\s*([^,]+)\s*,\s*([^)]+)\s*\)\s*\n\s*strategy\.entry/g;
     const crossunderRegex = /if\s+ta\.crossunder\s*\(\s*([^,]+)\s*,\s*([^)]+)\s*\)\s*\n\s*strategy\.entry/g;
 
-    let match;
     while ((match = crossoverRegex.exec(this.code)) !== null) {
       // Update the condition for the next signal
       const signalIndex = this.signals.findIndex(s => 

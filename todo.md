@@ -497,3 +497,14 @@
 - [x] Send notification when scheduled backtest completes
 - [x] Include ROI, P&L, Win Rate, Sharpe Ratio in email
 - [x] Add notification badge to schedule list view
+
+## Railway Migration
+- [ ] Prepare codebase for Railway deployment
+- [ ] Create GitHub repository for PineTest
+- [ ] Push code to GitHub
+- [ ] Create Railway project
+- [ ] Set up Railway database (MySQL/PostgreSQL)
+- [ ] Configure environment variables in Railway
+- [ ] Deploy application to Railway
+- [ ] Test deployment and verify functionality
+- [ ] Set up custom domain (optional)
