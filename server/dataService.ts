@@ -567,3 +567,14 @@ export async function fetchHistoricalData(
 export function getSymbolInfo(symbol: string) {
   return TRADOVATE_SYMBOLS[symbol] || { name: symbol, pointValue: 1 };
 }
+
+/**
+ * Get all supported symbols with their info
+ */
+export function getAllSymbols() {
+  return Object.entries(TRADOVATE_SYMBOLS).map(([symbol, info]) => ({
+    symbol,
+    name: info.name,
+    pointValue: info.pointValue,
+  }));
+}
