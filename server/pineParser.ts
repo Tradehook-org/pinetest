@@ -212,32 +212,66 @@ class PineScriptParser {
     }
   }
 
+  // Helper method to resolve variable values from inputs
+  private resolveVariableValue(varName: string): number | null {
+    // First check if it's a direct number
+    const num = parseInt(varName);
+    if (!isNaN(num)) return num;
+    
+    // Look up the variable in parsed inputs
+    const variable = this.variables.find(v => v.name === varName);
+    if (variable && variable.value) {
+      const val = parseInt(variable.value);
+      if (!isNaN(val)) return val;
+    }
+    
+    return null;
+  }
+
   private parseIndicators(): void {
-    // Parse SMA
-    const smaRegex = /(\w+)\s*=\s*ta\.sma\s*\(\s*([^,]+)\s*,\s*(\d+)\s*\)/g;
+    // Parse SMA - support both numeric and variable lengths
+    const smaRegex = /(\w+)\s*=\s*ta\.sma\s*\(\s*([^,]+)\s*,\s*([\w]+)\s*\)/g;
     let match;
     while ((match = smaRegex.exec(this.code)) !== null) {
+      const lengthValue = this.resolveVariableValue(match[3].trim());
       this.indicators.push({
         name: 'sma',
-        params: { source: match[2].trim(), length: parseInt(match[3]), varName: match[1] },
+        params: { 
+          source: match[2].trim(), 
+          length: lengthValue || 20, // Default to 20 if can't resolve
+          varName: match[1],
+          lengthVar: match[3].trim() // Store original variable name
+        },
       });
     }
 
-    // Parse EMA
-    const emaRegex = /(\w+)\s*=\s*ta\.ema\s*\(\s*([^,]+)\s*,\s*(\d+)\s*\)/g;
+    // Parse EMA - support both numeric and variable lengths
+    const emaRegex = /(\w+)\s*=\s*ta\.ema\s*\(\s*([^,]+)\s*,\s*([\w]+)\s*\)/g;
     while ((match = emaRegex.exec(this.code)) !== null) {
+      const lengthValue = this.resolveVariableValue(match[3].trim());
       this.indicators.push({
         name: 'ema',
-        params: { source: match[2].trim(), length: parseInt(match[3]), varName: match[1] },
+        params: { 
+          source: match[2].trim(), 
+          length: lengthValue || 20,
+          varName: match[1],
+          lengthVar: match[3].trim()
+        },
       });
     }
 
-    // Parse RSI
-    const rsiRegex = /(\w+)\s*=\s*ta\.rsi\s*\(\s*([^,]+)\s*,\s*(\d+)\s*\)/g;
+    // Parse RSI - support both numeric and variable lengths
+    const rsiRegex = /(\w+)\s*=\s*ta\.rsi\s*\(\s*([^,]+)\s*,\s*([\w]+)\s*\)/g;
     while ((match = rsiRegex.exec(this.code)) !== null) {
+      const lengthValue = this.resolveVariableValue(match[3].trim());
       this.indicators.push({
         name: 'rsi',
-        params: { source: match[2].trim(), length: parseInt(match[3]), varName: match[1] },
+        params: { 
+          source: match[2].trim(), 
+          length: lengthValue || 14,
+          varName: match[1],
+          lengthVar: match[3].trim()
+        },
       });
     }
 
