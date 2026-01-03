@@ -32,6 +32,7 @@ export interface TradeRecord {
   status: 'open' | 'closed';
   entryReason?: string;
   exitReason?: string;
+  entryBarIndex?: number; // Track which bar the trade was entered on (for same-bar exit prevention)
 }
 
 // Pending order for limit/stop orders
@@ -45,6 +46,7 @@ export interface PendingOrder {
   quantity?: number;
   condition: string;
   createdAt: number;
+  createdAtBarIndex?: number; // Track which bar the order was created on (for same-bar exit prevention)
   expiresAt?: number;      // For GTD orders
   linkedTradeId?: string;  // For exit orders, links to the entry trade
 }
@@ -288,10 +290,10 @@ export class BacktestEngine {
       this.processBar(i);
     }
 
-    // Close any remaining positions at the last bar
+    // Close any remaining positions at the last bar (force same-bar exit at end of backtest)
     if (this.position !== 0) {
       const lastBar = this.data[this.data.length - 1];
-      this.closePosition(this.data.length - 1, lastBar.close, 'End of backtest');
+      this.closePosition(this.data.length - 1, lastBar.close, 'End of backtest', true); // Force exit even if same bar
     }
 
     return this.generateResult();
@@ -400,6 +402,13 @@ export class BacktestEngine {
         continue;
       }
 
+      // SAME-BAR EXIT PREVENTION (Option 1):
+      // Don't allow exit orders to trigger on the same bar they were created
+      // This prevents stop loss/take profit from executing immediately on entry bar
+      if (order.type === 'exit' && order.createdAtBarIndex !== undefined && order.createdAtBarIndex === index) {
+        continue; // Skip this order on the entry bar, evaluate on next bar
+      }
+
       let triggered = false;
       let executionPrice = order.price;
 
@@ -504,6 +513,7 @@ export class BacktestEngine {
       price,
       condition: signal.condition,
       createdAt: bar.timestamp,
+      createdAtBarIndex: index, // Track which bar this order was created on for same-bar exit prevention
     };
 
     // For exit orders, link to the current open trade
@@ -625,6 +635,7 @@ export class BacktestEngine {
       orderType: order.orderType,
       status: 'open',
       entryReason: `${order.orderType.toUpperCase()} @ ${price.toFixed(2)}`,
+      entryBarIndex: index, // Track which bar this trade was entered on for same-bar exit prevention
     };
 
     this.trades.push(trade);
@@ -804,6 +815,7 @@ export class BacktestEngine {
       orderType: signal.orderType,
       status: 'open',
       entryReason: signal.condition,
+      entryBarIndex: index, // Track which bar this trade was entered on for same-bar exit prevention
     };
 
     this.trades.push(trade);
@@ -819,13 +831,18 @@ export class BacktestEngine {
     this.closePosition(index, bar.close, signal.condition);
   }
 
-  private closePosition(index: number, price: number, reason: string): void {
+  private closePosition(index: number, price: number, reason: string, forceSameBarExit: boolean = false): void {
     if (this.position === 0) return;
 
     const bar = this.data[index];
     const openTrades = this.trades.filter(t => t.status === 'open');
 
     for (const trade of openTrades) {
+      // SAME-BAR EXIT PREVENTION (Option 1):
+      // Don't allow exits on the same bar as entry unless forced (e.g., end of backtest)
+      if (!forceSameBarExit && trade.entryBarIndex !== undefined && trade.entryBarIndex === index) {
+        continue; // Skip closing this trade on the entry bar
+      }
       // Apply slippage
       let exitPrice = price;
       if (trade.side === 'long') {
