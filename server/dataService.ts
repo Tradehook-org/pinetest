@@ -1,10 +1,11 @@
 /**
  * Historical Data Service
- * Fetches OHLCV data for futures contracts using Tradovate API (primary) and Polygon.io (fallback)
+ * Fetches OHLCV data for futures contracts using Tradovate WebSocket API (primary) and Polygon.io (fallback)
  */
 import { getDb } from './db';
 import { historicalData } from '../drizzle/schema';
 import { eq, and, gte, lte } from 'drizzle-orm';
+import WebSocket from 'ws';
 
 export interface OHLCV {
   timestamp: number;
@@ -57,33 +58,24 @@ let tokenExpiry: Date | null = null;
 
 /**
  * Get the current front-month contract symbol for a futures product
- * E.g., for ES in January 2026, returns "ESH6" (March 2026 contract)
  */
 function getCurrentContractSymbol(baseSymbol: string): string {
   const now = new Date();
-  const currentMonth = now.getMonth(); // 0-11
+  const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
   
-  // Futures contract months: H=Mar, M=Jun, U=Sep, Z=Dec for most index futures
-  // For ES, NQ, YM, RTY - quarterly contracts
-  const quarterlyMonths = ['H', 'M', 'U', 'Z']; // Mar, Jun, Sep, Dec
-  const quarterlyMonthNums = [2, 5, 8, 11]; // 0-indexed months
+  const quarterlyMonths = ['H', 'M', 'U', 'Z'];
+  const quarterlyMonthNums = [2, 5, 8, 11];
   
-  // Find the next quarterly expiration
-  let contractMonth: string;
   let contractYear = currentYear;
-  
-  // Find the next expiration month
   let nextMonthIndex = quarterlyMonthNums.findIndex(m => m > currentMonth);
+  
   if (nextMonthIndex === -1) {
-    // We're past December, roll to March next year
     nextMonthIndex = 0;
     contractYear = currentYear + 1;
   }
   
-  contractMonth = quarterlyMonths[nextMonthIndex];
-  
-  // Year is represented as single digit (e.g., 2026 = 6)
+  const contractMonth = quarterlyMonths[nextMonthIndex];
   const yearDigit = contractYear % 10;
   
   return `${baseSymbol}${contractMonth}${yearDigit}`;
@@ -93,7 +85,6 @@ function getCurrentContractSymbol(baseSymbol: string): string {
  * Get Tradovate access token
  */
 async function getTradovateToken(): Promise<{ accessToken: string; mdAccessToken: string } | null> {
-  // Check if we have a valid cached token
   if (tradovateAccessToken && tradovateMdAccessToken && tokenExpiry && new Date() < tokenExpiry) {
     return { accessToken: tradovateAccessToken, mdAccessToken: tradovateMdAccessToken };
   }
@@ -109,7 +100,6 @@ async function getTradovateToken(): Promise<{ accessToken: string; mdAccessToken
   }
 
   try {
-    // Use demo API for testing, live for production
     const baseUrl = process.env.TRADOVATE_ENV === 'live' 
       ? 'https://live.tradovateapi.com' 
       : 'https://demo.tradovateapi.com';
@@ -144,7 +134,6 @@ async function getTradovateToken(): Promise<{ accessToken: string; mdAccessToken
       return null;
     }
 
-    // Cache the tokens
     tradovateAccessToken = json.accessToken;
     tradovateMdAccessToken = json.mdAccessToken;
     tokenExpiry = new Date(json.expirationTime);
@@ -159,141 +148,242 @@ async function getTradovateToken(): Promise<{ accessToken: string; mdAccessToken
 }
 
 /**
- * Fetch historical data from Tradovate using REST API
+ * Fetch historical data from Tradovate using WebSocket API
  */
-async function fetchFromTradovateAPI(symbol: string, startDate: Date, endDate: Date): Promise<DataFetchResult> {
-  try {
-    const tokens = await getTradovateToken();
-    
-    if (!tokens) {
-      return {
-        success: false,
-        data: [],
-        error: 'Tradovate authentication failed',
-      };
-    }
-
-    const baseUrl = process.env.TRADOVATE_ENV === 'live' 
-      ? 'https://live.tradovateapi.com' 
-      : 'https://demo.tradovateapi.com';
-
-    // Get the current front-month contract symbol
-    const tradovateSymbol = TRADOVATE_SYMBOLS[symbol]?.tradovate || symbol;
-    const contractSymbol = getCurrentContractSymbol(tradovateSymbol);
-    
-    console.log(`[DataService] Looking for contract: ${contractSymbol}`);
-
-    // Use contract/find to get the specific contract
-    const contractResponse = await fetch(`${baseUrl}/v1/contract/find?name=${contractSymbol}`, {
-      headers: {
-        'Authorization': `Bearer ${tokens.accessToken}`,
-        'Accept': 'application/json',
-      },
-    });
-
-    if (!contractResponse.ok) {
-      console.error(`[DataService] Failed to find contract ${contractSymbol}`);
-      return {
-        success: false,
-        data: [],
-        error: `Contract not found: ${contractSymbol}`,
-      };
-    }
-
-    const contract = await contractResponse.json();
-    
-    if (!contract || !contract.id) {
-      console.error(`[DataService] Contract ${contractSymbol} not found in response`);
-      return {
-        success: false,
-        data: [],
-        error: `Contract not found: ${contractSymbol}`,
-      };
-    }
-
-    console.log(`[DataService] Found contract: ${contract.name}, ID: ${contract.id}`);
-
-    // Fetch historical bars using the market data endpoint
-    const mdBaseUrl = process.env.TRADOVATE_ENV === 'live'
-      ? 'https://md.tradovateapi.com'
-      : 'https://md-demo.tradovateapi.com';
-    
-    // Format dates for Tradovate API
-    const startStr = startDate.toISOString();
-    const endStr = endDate.toISOString();
-
-    console.log(`[DataService] Fetching bars from ${startStr} to ${endStr}`);
-
-    // Try to get historical bars via the REST endpoint
-    const barsResponse = await fetch(`${mdBaseUrl}/v1/md/getChart`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${tokens.mdAccessToken}`,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify({
-        symbol: contract.name,
-        chartDescription: {
-          underlyingType: 'MinuteBar',
-          elementSize: 1440, // Daily bars (1440 minutes = 1 day)
-          elementSizeUnit: 'UnderlyingUnits',
-          withHistogram: false,
-        },
-        timeRange: {
-          asFarAsTimestamp: startStr,
-          closestTimestamp: endStr,
-        },
-      }),
-    });
-
-    if (!barsResponse.ok) {
-      const errorText = await barsResponse.text();
-      console.error(`[DataService] Tradovate market data error: ${barsResponse.status} - ${errorText}`);
+async function fetchFromTradovateWebSocket(symbol: string, startDate: Date, endDate: Date): Promise<DataFetchResult> {
+  return new Promise(async (resolve) => {
+    try {
+      const tokens = await getTradovateToken();
       
-      return {
+      if (!tokens) {
+        resolve({
+          success: false,
+          data: [],
+          error: 'Tradovate authentication failed',
+        });
+        return;
+      }
+
+      const tradovateSymbol = TRADOVATE_SYMBOLS[symbol]?.tradovate || symbol;
+      const contractSymbol = getCurrentContractSymbol(tradovateSymbol);
+      
+      console.log(`[DataService] WebSocket: Looking for contract: ${contractSymbol}`);
+
+      // WebSocket URL for market data
+      const wsUrl = process.env.TRADOVATE_ENV === 'live'
+        ? 'wss://md.tradovateapi.com/v1/websocket'
+        : 'wss://md-demo.tradovateapi.com/v1/websocket';
+
+      console.log(`[DataService] Connecting to WebSocket: ${wsUrl}`);
+
+      const ws = new WebSocket(wsUrl);
+      let requestId = 1;
+      let chartData: OHLCV[] = [];
+      let authorized = false;
+      let timeout: NodeJS.Timeout;
+
+      // Set a timeout for the entire operation
+      timeout = setTimeout(() => {
+        console.log('[DataService] WebSocket timeout - closing connection');
+        ws.close();
+        resolve({
+          success: false,
+          data: [],
+          error: 'Tradovate WebSocket timeout',
+        });
+      }, 30000); // 30 second timeout
+
+      ws.on('open', () => {
+        console.log('[DataService] WebSocket connected, authorizing...');
+        
+        // Send authorization message
+        const authMsg = `authorize\n${requestId++}\n\n${tokens.mdAccessToken}`;
+        ws.send(authMsg);
+      });
+
+      ws.on('message', (data: Buffer) => {
+        const message = data.toString();
+        
+        // Parse the message (format: frame_type\nid\n\nbody or just body)
+        const lines = message.split('\n');
+        
+        // Handle different message types
+        if (message.startsWith('o')) {
+          // Connection opened (SockJS)
+          console.log('[DataService] WebSocket SockJS connection opened');
+          return;
+        }
+
+        if (message.startsWith('a')) {
+          // Array message from SockJS - extract the JSON
+          try {
+            const jsonStr = message.slice(1); // Remove 'a' prefix
+            const parsed = JSON.parse(jsonStr);
+            
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              const innerMsg = parsed[0];
+              
+              // Check if it's an authorization response
+              if (innerMsg.includes('"s":200') || innerMsg.includes('"authorized"')) {
+                console.log('[DataService] WebSocket authorized successfully');
+                authorized = true;
+                
+                // Now request chart data
+                const chartRequest = {
+                  symbol: contractSymbol,
+                  chartDescription: {
+                    underlyingType: 'MinuteBar',
+                    elementSize: 1440, // Daily bars
+                    elementSizeUnit: 'UnderlyingUnits',
+                    withHistogram: false,
+                  },
+                  timeRange: {
+                    asFarAsTimestamp: startDate.toISOString(),
+                    closestTimestamp: endDate.toISOString(),
+                  },
+                };
+                
+                const chartMsg = `md/getChart\n${requestId++}\n\n${JSON.stringify(chartRequest)}`;
+                console.log(`[DataService] Requesting chart data for ${contractSymbol}`);
+                ws.send(chartMsg);
+                return;
+              }
+
+              // Try to parse as chart data response
+              try {
+                const chartResponse = JSON.parse(innerMsg);
+                
+                // Check for chart data in the response
+                if (chartResponse.d && chartResponse.d.charts) {
+                  const charts = chartResponse.d.charts;
+                  
+                  for (const chart of charts) {
+                    if (chart.bars && Array.isArray(chart.bars)) {
+                      const baseTimestamp = chart.bt || 0;
+                      const basePrice = chart.bp || 0;
+                      
+                      for (const bar of chart.bars) {
+                        // Tradovate uses relative timestamps and prices
+                        const timestamp = baseTimestamp + (bar.t || 0);
+                        const open = basePrice + (bar.o || 0);
+                        const high = basePrice + (bar.h || 0);
+                        const low = basePrice + (bar.l || 0);
+                        const close = basePrice + (bar.c || 0);
+                        const volume = (bar.v || 0);
+                        
+                        chartData.push({
+                          timestamp: timestamp * 1000, // Convert to milliseconds
+                          open,
+                          high,
+                          low,
+                          close,
+                          volume,
+                        });
+                      }
+                    }
+                  }
+                  
+                  // Check if we have all the data (eoh = end of history)
+                  if (chartResponse.d.eoh || charts.some((c: any) => c.eoh)) {
+                    console.log(`[DataService] Received ${chartData.length} bars from Tradovate WebSocket`);
+                    clearTimeout(timeout);
+                    ws.close();
+                    
+                    if (chartData.length > 0) {
+                      // Sort by timestamp
+                      chartData.sort((a, b) => a.timestamp - b.timestamp);
+                      
+                      resolve({
+                        success: true,
+                        data: chartData,
+                        source: `Tradovate WebSocket (${contractSymbol})`,
+                      });
+                    } else {
+                      resolve({
+                        success: false,
+                        data: [],
+                        error: 'No historical data available from Tradovate',
+                      });
+                    }
+                    return;
+                  }
+                }
+                
+                // Check for error responses
+                if (chartResponse.s && chartResponse.s !== 200) {
+                  console.error(`[DataService] Tradovate WebSocket error: ${JSON.stringify(chartResponse)}`);
+                }
+              } catch (parseError) {
+                // Not JSON, might be a different message type
+              }
+            }
+          } catch (e) {
+            // Not a SockJS array message
+          }
+        }
+
+        // Handle raw JSON messages
+        try {
+          const jsonData = JSON.parse(message);
+          
+          if (jsonData.charts) {
+            // Direct chart data response
+            for (const chart of jsonData.charts) {
+              if (chart.bars && Array.isArray(chart.bars)) {
+                const baseTimestamp = chart.bt || Date.now() / 1000;
+                const basePrice = chart.bp || 0;
+                
+                for (const bar of chart.bars) {
+                  chartData.push({
+                    timestamp: (baseTimestamp + (bar.t || 0)) * 1000,
+                    open: basePrice + (bar.o || 0),
+                    high: basePrice + (bar.h || 0),
+                    low: basePrice + (bar.l || 0),
+                    close: basePrice + (bar.c || 0),
+                    volume: bar.v || 0,
+                  });
+                }
+              }
+            }
+          }
+        } catch (e) {
+          // Not JSON
+        }
+      });
+
+      ws.on('error', (error) => {
+        console.error('[DataService] WebSocket error:', error);
+        clearTimeout(timeout);
+        resolve({
+          success: false,
+          data: [],
+          error: `WebSocket error: ${error.message}`,
+        });
+      });
+
+      ws.on('close', () => {
+        console.log('[DataService] WebSocket closed');
+        clearTimeout(timeout);
+        
+        if (chartData.length > 0) {
+          chartData.sort((a, b) => a.timestamp - b.timestamp);
+          resolve({
+            success: true,
+            data: chartData,
+            source: `Tradovate WebSocket (${contractSymbol})`,
+          });
+        }
+      });
+
+    } catch (error) {
+      console.error('[DataService] Tradovate WebSocket error:', error);
+      resolve({
         success: false,
         data: [],
-        error: `Tradovate market data error: ${barsResponse.status}`,
-      };
+        error: error instanceof Error ? error.message : 'Unknown Tradovate WebSocket error',
+      });
     }
-
-    const barsData = await barsResponse.json();
-
-    if (!barsData.bars || barsData.bars.length === 0) {
-      console.log(`[DataService] No bars returned from Tradovate for ${symbol}`);
-      return {
-        success: false,
-        data: [],
-        error: 'No historical data available from Tradovate',
-      };
-    }
-
-    // Transform Tradovate bars to OHLCV format
-    const data: OHLCV[] = barsData.bars.map((bar: any) => ({
-      timestamp: new Date(bar.timestamp).getTime(),
-      open: bar.open,
-      high: bar.high,
-      low: bar.low,
-      close: bar.close,
-      volume: (bar.upVolume || 0) + (bar.downVolume || 0),
-    }));
-
-    console.log(`[DataService] Fetched ${data.length} bars from Tradovate for ${symbol} (${contract.name})`);
-
-    return {
-      success: true,
-      data,
-      source: `Tradovate (${contract.name})`,
-    };
-  } catch (error) {
-    console.error('[DataService] Tradovate API error:', error);
-    return {
-      success: false,
-      data: [],
-      error: error instanceof Error ? error.message : 'Unknown Tradovate error',
-    };
-  }
+  });
 }
 
 /**
@@ -318,7 +408,6 @@ async function fetchFromPolygon(symbol: string, startDate: Date, endDate: Date):
     };
   }
 
-  // Get the ETF proxy for this futures symbol
   const proxySymbol = POLYGON_PROXIES[symbol] || symbol;
   const from = formatDate(startDate);
   const to = formatDate(endDate);
@@ -360,7 +449,6 @@ async function fetchFromPolygon(symbol: string, startDate: Date, endDate: Date):
       };
     }
 
-    // Transform Polygon data to OHLCV format
     const data: OHLCV[] = json.results.map((bar: any) => ({
       timestamp: bar.t,
       open: bar.o,
@@ -395,14 +483,12 @@ function generateSampleData(startDate: Date, endDate: Date): OHLCV[] {
   const msPerDay = 24 * 60 * 60 * 1000;
   
   let currentDate = new Date(startDate);
-  let price = 4500 + Math.random() * 500; // Starting price around S&P 500 level
+  let price = 4500 + Math.random() * 500;
   
   while (currentDate <= endDate) {
-    // Skip weekends
     const dayOfWeek = currentDate.getDay();
     if (dayOfWeek !== 0 && dayOfWeek !== 6) {
-      // Generate realistic OHLCV data
-      const volatility = 0.015; // 1.5% daily volatility
+      const volatility = 0.015;
       const change = (Math.random() - 0.5) * 2 * volatility * price;
       
       const open = price;
@@ -476,7 +562,6 @@ async function saveToCache(symbol: string, data: OHLCV[]): Promise<void> {
     const db = getDb();
     if (!db || data.length === 0) return;
 
-    // Insert data in batches
     const batchSize = 100;
     for (let i = 0; i < data.length; i += batchSize) {
       const batch = data.slice(i, i + batchSize);
@@ -509,7 +594,7 @@ async function saveToCache(symbol: string, data: OHLCV[]): Promise<void> {
 
 /**
  * Main function to fetch historical data
- * Tries sources in order: Cache -> Tradovate -> Polygon -> Sample Data
+ * Tries sources in order: Cache -> Tradovate WebSocket -> Polygon -> Sample Data
  */
 export async function fetchHistoricalData(
   symbol: string,
@@ -528,23 +613,21 @@ export async function fetchHistoricalData(
     };
   }
 
-  // 2. Try Tradovate API (primary source for futures)
-  console.log(`[DataService] Attempting to fetch ${symbol} from Tradovate...`);
-  const tradovateResult = await fetchFromTradovateAPI(symbol, startDate, endDate);
+  // 2. Try Tradovate WebSocket API (primary source for futures)
+  console.log(`[DataService] Attempting to fetch ${symbol} from Tradovate WebSocket...`);
+  const tradovateResult = await fetchFromTradovateWebSocket(symbol, startDate, endDate);
   
   if (tradovateResult.success && tradovateResult.data.length > 0) {
-    // Cache the data
     await saveToCache(symbol, tradovateResult.data);
     return tradovateResult;
   }
 
-  console.log(`[DataService] Tradovate failed, trying Polygon.io fallback...`);
+  console.log(`[DataService] Tradovate WebSocket failed, trying Polygon.io fallback...`);
 
   // 3. Try Polygon.io as fallback
   const polygonResult = await fetchFromPolygon(symbol, startDate, endDate);
   
   if (polygonResult.success && polygonResult.data.length > 0) {
-    // Cache the data
     await saveToCache(symbol, polygonResult.data);
     return polygonResult;
   }
