@@ -56,6 +56,40 @@ let tradovateMdAccessToken: string | null = null;
 let tokenExpiry: Date | null = null;
 
 /**
+ * Get the current front-month contract symbol for a futures product
+ * E.g., for ES in January 2026, returns "ESH6" (March 2026 contract)
+ */
+function getCurrentContractSymbol(baseSymbol: string): string {
+  const now = new Date();
+  const currentMonth = now.getMonth(); // 0-11
+  const currentYear = now.getFullYear();
+  
+  // Futures contract months: H=Mar, M=Jun, U=Sep, Z=Dec for most index futures
+  // For ES, NQ, YM, RTY - quarterly contracts
+  const quarterlyMonths = ['H', 'M', 'U', 'Z']; // Mar, Jun, Sep, Dec
+  const quarterlyMonthNums = [2, 5, 8, 11]; // 0-indexed months
+  
+  // Find the next quarterly expiration
+  let contractMonth: string;
+  let contractYear = currentYear;
+  
+  // Find the next expiration month
+  let nextMonthIndex = quarterlyMonthNums.findIndex(m => m > currentMonth);
+  if (nextMonthIndex === -1) {
+    // We're past December, roll to March next year
+    nextMonthIndex = 0;
+    contractYear = currentYear + 1;
+  }
+  
+  contractMonth = quarterlyMonths[nextMonthIndex];
+  
+  // Year is represented as single digit (e.g., 2026 = 6)
+  const yearDigit = contractYear % 10;
+  
+  return `${baseSymbol}${contractMonth}${yearDigit}`;
+}
+
+/**
  * Get Tradovate access token
  */
 async function getTradovateToken(): Promise<{ accessToken: string; mdAccessToken: string } | null> {
@@ -125,42 +159,6 @@ async function getTradovateToken(): Promise<{ accessToken: string; mdAccessToken
 }
 
 /**
- * Get contract ID for a futures symbol from Tradovate
- */
-async function getContractId(symbol: string, accessToken: string): Promise<number | null> {
-  try {
-    const baseUrl = process.env.TRADOVATE_ENV === 'live' 
-      ? 'https://live.tradovateapi.com' 
-      : 'https://demo.tradovateapi.com';
-
-    // Get the front month contract
-    const response = await fetch(`${baseUrl}/v1/contract/find?name=${symbol}`, {
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Accept': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      console.error(`[DataService] Failed to find contract for ${symbol}`);
-      return null;
-    }
-
-    const contract = await response.json();
-    
-    if (contract && contract.id) {
-      console.log(`[DataService] Found contract ${symbol}: ID=${contract.id}, name=${contract.name}`);
-      return contract.id;
-    }
-
-    return null;
-  } catch (error) {
-    console.error(`[DataService] Error finding contract for ${symbol}:`, error);
-    return null;
-  }
-}
-
-/**
  * Fetch historical data from Tradovate using REST API
  */
 async function fetchFromTradovateAPI(symbol: string, startDate: Date, endDate: Date): Promise<DataFetchResult> {
@@ -179,63 +177,14 @@ async function fetchFromTradovateAPI(symbol: string, startDate: Date, endDate: D
       ? 'https://live.tradovateapi.com' 
       : 'https://demo.tradovateapi.com';
 
-    // Get product info to find available contracts
+    // Get the current front-month contract symbol
     const tradovateSymbol = TRADOVATE_SYMBOLS[symbol]?.tradovate || symbol;
+    const contractSymbol = getCurrentContractSymbol(tradovateSymbol);
     
-    // First, get the product to find contract maturity
-    const productResponse = await fetch(`${baseUrl}/v1/product/find?name=${tradovateSymbol}`, {
-      headers: {
-        'Authorization': `Bearer ${tokens.accessToken}`,
-        'Accept': 'application/json',
-      },
-    });
+    console.log(`[DataService] Looking for contract: ${contractSymbol}`);
 
-    if (!productResponse.ok) {
-      console.error(`[DataService] Failed to find Tradovate product for ${symbol}`);
-      return {
-        success: false,
-        data: [],
-        error: `Product not found: ${symbol}`,
-      };
-    }
-
-    const product = await productResponse.json();
-    console.log(`[DataService] Found Tradovate product: ${product.name}, ID: ${product.id}`);
-
-    // Get contract maturities for this product
-    const maturityResponse = await fetch(`${baseUrl}/v1/contractMaturity/deps?masterid=${product.id}`, {
-      headers: {
-        'Authorization': `Bearer ${tokens.accessToken}`,
-        'Accept': 'application/json',
-      },
-    });
-
-    if (!maturityResponse.ok) {
-      console.error(`[DataService] Failed to get contract maturities`);
-      return {
-        success: false,
-        data: [],
-        error: 'Failed to get contract maturities',
-      };
-    }
-
-    const maturities = await maturityResponse.json();
-    
-    // Find the front month contract (first active maturity)
-    const now = new Date();
-    const activeMaturity = maturities.find((m: any) => new Date(m.expirationDate) > now);
-    
-    if (!activeMaturity) {
-      console.error(`[DataService] No active contract found for ${symbol}`);
-      return {
-        success: false,
-        data: [],
-        error: 'No active contract found',
-      };
-    }
-
-    // Get the contract for this maturity
-    const contractResponse = await fetch(`${baseUrl}/v1/contract/deps?masterid=${activeMaturity.id}`, {
+    // Use contract/find to get the specific contract
+    const contractResponse = await fetch(`${baseUrl}/v1/contract/find?name=${contractSymbol}`, {
       headers: {
         'Authorization': `Bearer ${tokens.accessToken}`,
         'Accept': 'application/json',
@@ -243,33 +192,37 @@ async function fetchFromTradovateAPI(symbol: string, startDate: Date, endDate: D
     });
 
     if (!contractResponse.ok) {
+      console.error(`[DataService] Failed to find contract ${contractSymbol}`);
       return {
         success: false,
         data: [],
-        error: 'Failed to get contract details',
+        error: `Contract not found: ${contractSymbol}`,
       };
     }
 
-    const contracts = await contractResponse.json();
-    const contract = contracts[0];
-
-    if (!contract) {
+    const contract = await contractResponse.json();
+    
+    if (!contract || !contract.id) {
+      console.error(`[DataService] Contract ${contractSymbol} not found in response`);
       return {
         success: false,
         data: [],
-        error: 'No contract found for maturity',
+        error: `Contract not found: ${contractSymbol}`,
       };
     }
 
-    console.log(`[DataService] Using contract: ${contract.name}, ID: ${contract.id}`);
+    console.log(`[DataService] Found contract: ${contract.name}, ID: ${contract.id}`);
 
     // Fetch historical bars using the market data endpoint
-    // Note: Tradovate historical data requires WebSocket for real-time, but we can use the bars endpoint
-    const mdBaseUrl = 'https://md.tradovateapi.com';
+    const mdBaseUrl = process.env.TRADOVATE_ENV === 'live'
+      ? 'https://md.tradovateapi.com'
+      : 'https://md-demo.tradovateapi.com';
     
     // Format dates for Tradovate API
     const startStr = startDate.toISOString();
     const endStr = endDate.toISOString();
+
+    console.log(`[DataService] Fetching bars from ${startStr} to ${endStr}`);
 
     // Try to get historical bars via the REST endpoint
     const barsResponse = await fetch(`${mdBaseUrl}/v1/md/getChart`, {
@@ -298,7 +251,6 @@ async function fetchFromTradovateAPI(symbol: string, startDate: Date, endDate: D
       const errorText = await barsResponse.text();
       console.error(`[DataService] Tradovate market data error: ${barsResponse.status} - ${errorText}`);
       
-      // Fall back to Polygon if Tradovate fails
       return {
         success: false,
         data: [],
@@ -324,15 +276,15 @@ async function fetchFromTradovateAPI(symbol: string, startDate: Date, endDate: D
       high: bar.high,
       low: bar.low,
       close: bar.close,
-      volume: bar.upVolume + bar.downVolume || 0,
+      volume: (bar.upVolume || 0) + (bar.downVolume || 0),
     }));
 
-    console.log(`[DataService] Fetched ${data.length} bars from Tradovate for ${symbol}`);
+    console.log(`[DataService] Fetched ${data.length} bars from Tradovate for ${symbol} (${contract.name})`);
 
     return {
       success: true,
       data,
-      source: 'Tradovate',
+      source: `Tradovate (${contract.name})`,
     };
   } catch (error) {
     console.error('[DataService] Tradovate API error:', error);
@@ -352,28 +304,29 @@ function formatDate(date: Date): string {
 }
 
 /**
- * Fetch historical data using Polygon.io API (fallback)
+ * Fetch historical data from Polygon.io using ETF proxies
  */
-async function fetchFromPolygonAPI(symbol: string, startDate: Date, endDate: Date): Promise<DataFetchResult> {
-  try {
-    const polygonApiKey = process.env.POLYGON_API_KEY;
-    
-    if (!polygonApiKey) {
-      console.log('[DataService] POLYGON_API_KEY not configured');
-      return {
-        success: false,
-        data: [],
-        error: 'POLYGON_API_KEY is not configured',
-      };
-    }
+async function fetchFromPolygon(symbol: string, startDate: Date, endDate: Date): Promise<DataFetchResult> {
+  const apiKey = process.env.POLYGON_API_KEY;
+  
+  if (!apiKey) {
+    console.log('[DataService] Polygon API key not configured');
+    return {
+      success: false,
+      data: [],
+      error: 'Polygon API key not configured',
+    };
+  }
 
-    const polygonSymbol = POLYGON_PROXIES[symbol] || symbol;
-    const from = formatDate(startDate);
-    const to = formatDate(endDate);
-    
-    console.log(`[DataService] Fetching ${symbol} (${polygonSymbol}) via Polygon.io API, from: ${from}, to: ${to}`);
-    
-    const url = `https://api.polygon.io/v2/aggs/ticker/${polygonSymbol}/range/1/day/${from}/${to}?adjusted=true&sort=asc&limit=50000&apiKey=${polygonApiKey}`;
+  // Get the ETF proxy for this futures symbol
+  const proxySymbol = POLYGON_PROXIES[symbol] || symbol;
+  const from = formatDate(startDate);
+  const to = formatDate(endDate);
+
+  console.log(`[DataService] Fetching ${symbol} (${proxySymbol}) via Polygon.io API, from: ${from}, to: ${to}`);
+
+  try {
+    const url = `https://api.polygon.io/v2/aggs/ticker/${proxySymbol}/range/1/day/${from}/${to}?adjusted=true&sort=asc&limit=50000&apiKey=${apiKey}`;
     
     const response = await fetch(url);
     
@@ -386,32 +339,43 @@ async function fetchFromPolygonAPI(symbol: string, startDate: Date, endDate: Dat
         error: `Polygon API error: ${response.status}`,
       };
     }
-    
+
     const json = await response.json();
-    
-    if (!json.results || json.results.length === 0) {
+
+    if (json.status === 'ERROR') {
+      console.error(`[DataService] Polygon API error: ${json.error}`);
       return {
         success: false,
         data: [],
-        error: `No data available for ${symbol}`,
+        error: json.error || 'Polygon API error',
       };
     }
-    
+
+    if (!json.results || json.results.length === 0) {
+      console.log(`[DataService] No data returned from Polygon for ${proxySymbol}`);
+      return {
+        success: false,
+        data: [],
+        error: 'No data available from Polygon',
+      };
+    }
+
+    // Transform Polygon data to OHLCV format
     const data: OHLCV[] = json.results.map((bar: any) => ({
       timestamp: bar.t,
       open: bar.o,
       high: bar.h,
       low: bar.l,
       close: bar.c,
-      volume: bar.v || 0,
+      volume: bar.v,
     }));
-    
-    console.log(`[DataService] Fetched ${data.length} bars from Polygon.io for ${symbol} (using ${polygonSymbol} as proxy)`);
-    
+
+    console.log(`[DataService] Fetched ${data.length} bars from Polygon.io for ${symbol} (using ${proxySymbol} as proxy)`);
+
     return {
       success: true,
       data,
-      source: `Polygon.io (${polygonSymbol} proxy)`,
+      source: `Polygon.io (${proxySymbol} proxy)`,
     };
   } catch (error) {
     console.error('[DataService] Polygon API error:', error);
@@ -426,32 +390,26 @@ async function fetchFromPolygonAPI(symbol: string, startDate: Date, endDate: Dat
 /**
  * Generate sample data for testing when APIs are unavailable
  */
-function generateSampleData(symbol: string, startDate: Date, endDate: Date): OHLCV[] {
-  console.log(`[DataService] Generating sample data for ${symbol}`);
-  
+function generateSampleData(startDate: Date, endDate: Date): OHLCV[] {
   const data: OHLCV[] = [];
   const msPerDay = 24 * 60 * 60 * 1000;
   
-  const basePrices: Record<string, number> = {
-    'ES': 5000, 'NQ': 17500, 'CL': 75, 'GC': 2000,
-    'MES': 5000, 'MNQ': 17500, 'SI': 25, 'NG': 3,
-    'ZB': 120, 'ZN': 110, 'YM': 38000, 'RTY': 2000,
-    '6E': 1.08, '6J': 0.0067, 'HG': 4.0,
-  };
-  
-  let price = basePrices[symbol] || 100;
   let currentDate = new Date(startDate);
+  let price = 4500 + Math.random() * 500; // Starting price around S&P 500 level
   
   while (currentDate <= endDate) {
+    // Skip weekends
     const dayOfWeek = currentDate.getDay();
     if (dayOfWeek !== 0 && dayOfWeek !== 6) {
-      const volatility = 0.015;
-      const change = (Math.random() - 0.5) * volatility * price;
+      // Generate realistic OHLCV data
+      const volatility = 0.015; // 1.5% daily volatility
+      const change = (Math.random() - 0.5) * 2 * volatility * price;
+      
       const open = price;
       const close = price + change;
-      const high = Math.max(open, close) * (1 + Math.random() * 0.008);
-      const low = Math.min(open, close) * (1 - Math.random() * 0.008);
-      const volume = Math.floor(500000 + Math.random() * 2000000);
+      const high = Math.max(open, close) * (1 + Math.random() * 0.005);
+      const low = Math.min(open, close) * (1 - Math.random() * 0.005);
+      const volume = Math.floor(1000000 + Math.random() * 2000000);
       
       data.push({
         timestamp: currentDate.getTime(),
@@ -472,46 +430,38 @@ function generateSampleData(symbol: string, startDate: Date, endDate: Date): OHL
 }
 
 /**
- * Get data from cache
+ * Try to get data from cache
  */
 async function getFromCache(symbol: string, startDate: Date, endDate: Date): Promise<OHLCV[] | null> {
   try {
-    const db = await getDb();
+    const db = getDb();
     if (!db) return null;
-    
-    const startTs = startDate.getTime();
-    const endTs = endDate.getTime();
-    
-    const cached = await db.select()
+
+    const cached = await db
+      .select()
       .from(historicalData)
       .where(
         and(
           eq(historicalData.symbol, symbol),
-          eq(historicalData.timeframe, '1D'),
-          gte(historicalData.timestamp, startTs),
-          lte(historicalData.timestamp, endTs)
+          gte(historicalData.timestamp, startDate),
+          lte(historicalData.timestamp, endDate)
         )
       )
       .orderBy(historicalData.timestamp);
-      
-    if (cached.length === 0) return null;
-    
-    const expectedDays = Math.ceil((endTs - startTs) / (1000 * 60 * 60 * 24)) * 0.7;
-    if (cached.length < expectedDays * 0.8) {
-      console.log(`[DataService] Cache has insufficient data (${cached.length} bars)`);
-      return null;
+
+    if (cached.length > 0) {
+      console.log(`[DataService] Found ${cached.length} cached bars for ${symbol}`);
+      return cached.map(row => ({
+        timestamp: row.timestamp.getTime(),
+        open: parseFloat(row.open),
+        high: parseFloat(row.high),
+        low: parseFloat(row.low),
+        close: parseFloat(row.close),
+        volume: row.volume,
+      }));
     }
-    
-    console.log(`[DataService] Retrieved ${cached.length} bars from cache for ${symbol}`);
-    
-    return cached.map(row => ({
-      timestamp: row.timestamp,
-      open: row.open,
-      high: row.high,
-      low: row.low,
-      close: row.close,
-      volume: Number(row.volume),
-    }));
+
+    return null;
   } catch (error) {
     console.error('[DataService] Cache read error:', error);
     return null;
@@ -521,39 +471,36 @@ async function getFromCache(symbol: string, startDate: Date, endDate: Date): Pro
 /**
  * Save data to cache
  */
-async function saveToCache(symbol: string, data: OHLCV[], timeframe: string = '1D'): Promise<void> {
+async function saveToCache(symbol: string, data: OHLCV[]): Promise<void> {
   try {
-    const db = await getDb();
+    const db = getDb();
     if (!db || data.length === 0) return;
-    
-    const minTs = Math.min(...data.map(d => d.timestamp));
-    const maxTs = Math.max(...data.map(d => d.timestamp));
-    
-    await db.delete(historicalData)
-      .where(
-        and(
-          eq(historicalData.symbol, symbol),
-          eq(historicalData.timeframe, timeframe),
-          gte(historicalData.timestamp, minTs),
-          lte(historicalData.timestamp, maxTs)
-        )
-      );
-    
+
+    // Insert data in batches
     const batchSize = 100;
     for (let i = 0; i < data.length; i += batchSize) {
-      const batch = data.slice(i, i + batchSize).map(d => ({
-        symbol,
-        timestamp: d.timestamp,
-        open: d.open,
-        high: d.high,
-        low: d.low,
-        close: d.close,
-        volume: d.volume,
-        timeframe,
-      }));
-      await db.insert(historicalData).values(batch);
+      const batch = data.slice(i, i + batchSize);
+      await db.insert(historicalData).values(
+        batch.map(bar => ({
+          symbol,
+          timestamp: new Date(bar.timestamp),
+          open: bar.open.toString(),
+          high: bar.high.toString(),
+          low: bar.low.toString(),
+          close: bar.close.toString(),
+          volume: bar.volume,
+        }))
+      ).onDuplicateKeyUpdate({
+        set: {
+          open: historicalData.open,
+          high: historicalData.high,
+          low: historicalData.low,
+          close: historicalData.close,
+          volume: historicalData.volume,
+        },
+      });
     }
-    
+
     console.log(`[DataService] Cached ${data.length} bars for ${symbol}`);
   } catch (error) {
     console.error('[DataService] Cache write error:', error);
@@ -562,86 +509,61 @@ async function saveToCache(symbol: string, data: OHLCV[], timeframe: string = '1
 
 /**
  * Main function to fetch historical data
- * Priority: 1. Cache, 2. Tradovate API, 3. Polygon.io API, 4. Sample Data
+ * Tries sources in order: Cache -> Tradovate -> Polygon -> Sample Data
  */
 export async function fetchHistoricalData(
   symbol: string,
   startDate: Date,
-  endDate: Date,
-  options: {
-    useCache?: boolean;
-    useSampleData?: boolean;
-  } = {}
+  endDate: Date
 ): Promise<DataFetchResult> {
-  const { useCache = true, useSampleData = false } = options;
-  
-  // Validate symbol
-  if (!SUPPORTED_SYMBOLS.includes(symbol)) {
+  console.log(`[DataService] Fetching ${symbol} from ${startDate.toISOString()} to ${endDate.toISOString()}`);
+
+  // 1. Try cache first
+  const cached = await getFromCache(symbol, startDate, endDate);
+  if (cached && cached.length > 50) {
     return {
-      success: false,
-      data: [],
-      error: `Unsupported symbol: ${symbol}. Supported symbols: ${SUPPORTED_SYMBOLS.join(', ')}`,
+      success: true,
+      data: cached,
+      source: 'Cache',
     };
   }
-  
-  // If sample data explicitly requested
-  if (useSampleData) {
-    const sampleData = generateSampleData(symbol, startDate, endDate);
-    return { success: true, data: sampleData, source: 'Sample Data (Simulated)' };
-  }
-  
-  // Check cache first
-  if (useCache) {
-    const cached = await getFromCache(symbol, startDate, endDate);
-    if (cached && cached.length > 0) {
-      return { success: true, data: cached, source: 'Cache' };
-    }
-  }
-  
-  // Try Tradovate API first (real futures data)
+
+  // 2. Try Tradovate API (primary source for futures)
   console.log(`[DataService] Attempting to fetch ${symbol} from Tradovate...`);
-  let result = await fetchFromTradovateAPI(symbol, startDate, endDate);
+  const tradovateResult = await fetchFromTradovateAPI(symbol, startDate, endDate);
   
-  // If Tradovate fails, try Polygon.io as fallback
-  if (!result.success || result.data.length < 10) {
-    console.log(`[DataService] Tradovate failed, trying Polygon.io fallback...`);
-    result = await fetchFromPolygonAPI(symbol, startDate, endDate);
+  if (tradovateResult.success && tradovateResult.data.length > 0) {
+    // Cache the data
+    await saveToCache(symbol, tradovateResult.data);
+    return tradovateResult;
   }
+
+  console.log(`[DataService] Tradovate failed, trying Polygon.io fallback...`);
+
+  // 3. Try Polygon.io as fallback
+  const polygonResult = await fetchFromPolygon(symbol, startDate, endDate);
   
-  // If both APIs fail, use sample data
-  if (!result.success || result.data.length < 10) {
-    console.log(`[DataService] All APIs failed, falling back to sample data`);
-    const sampleData = generateSampleData(symbol, startDate, endDate);
-    result = { success: true, data: sampleData, source: 'Sample Data (APIs unavailable)' };
+  if (polygonResult.success && polygonResult.data.length > 0) {
+    // Cache the data
+    await saveToCache(symbol, polygonResult.data);
+    return polygonResult;
   }
+
+  console.log(`[DataService] Polygon.io failed, using sample data...`);
+
+  // 4. Fall back to sample data
+  const sampleData = generateSampleData(startDate, endDate);
   
-  // Cache successful API results
-  if (result.success && result.data.length > 0 && useCache && !result.source?.includes('Sample')) {
-    await saveToCache(symbol, result.data);
-  }
-  
-  return result;
+  return {
+    success: true,
+    data: sampleData,
+    source: 'Sample Data (Simulated - API unavailable)',
+  };
 }
 
 /**
  * Get symbol information
  */
-export function getSymbolInfo(symbol: string): { name: string; supported: boolean; isFutures: boolean } {
-  const info = TRADOVATE_SYMBOLS[symbol];
-  return {
-    name: info?.name || symbol,
-    supported: !!info,
-    isFutures: !!info,
-  };
-}
-
-/**
- * Get all supported symbols with their names
- */
-export function getAllSymbols(): Array<{ symbol: string; name: string; pointValue: number }> {
-  return Object.entries(TRADOVATE_SYMBOLS).map(([symbol, info]) => ({
-    symbol,
-    name: info.name,
-    pointValue: info.pointValue,
-  }));
+export function getSymbolInfo(symbol: string) {
+  return TRADOVATE_SYMBOLS[symbol] || { name: symbol, pointValue: 1 };
 }
