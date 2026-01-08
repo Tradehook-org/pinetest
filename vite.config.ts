@@ -5,7 +5,6 @@ import fs from "node:fs";
 import path from "path";
 import { defineConfig } from "vite";
 
-// Base plugins that work everywhere (removed vite-plugin-manus-runtime for Railway deployment)
 const plugins: any[] = [react(), tailwindcss(), jsxLocPlugin()];
 
 export default defineConfig({
@@ -27,11 +26,8 @@ export default defineConfig({
   server: {
     host: true,
     allowedHosts: [
-      ".manuspre.computer",
-      ".manus.computer",
-      ".manus-asia.computer",
-      ".manuscomputer.ai",
-      ".manusvm.computer",
+      ".railway.app",
+      ".up.railway.app",
       "localhost",
       "127.0.0.1",
     ],
