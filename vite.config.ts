@@ -26,6 +26,7 @@ export default defineConfig({
   server: {
     host: true,
     allowedHosts: [
+      "pinetest.tradehook.org",
       ".railway.app",
       ".up.railway.app",
       "localhost",
